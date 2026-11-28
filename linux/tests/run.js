@@ -193,7 +193,7 @@ async function readers() {
     const base = `http://127.0.0.1:${port}`;
     const requests = () => U.readText(logFile) ?? '';
     const env = {HOME: home, CLAUDE_CONFIG_DIR: '', CODEX_HOME: ''};
-    const mk = (urls, extra = {}) => new U.Poller({env, urls, dataDir: `${home}/data`, delays: [0, 10, 10], version: '1.7.0', cliCandidates: [], ...extra});
+    const mk = (urls, extra = {}) => new U.Poller({env, urls, dataDir: `${home}/data`, delays: [0, 10, 10], version: '1.8.0', cliCandidates: [], ...extra});
     const cred = (token, expiresAt = (NOW + 3600) * 1000) => write(home, '.claude/.credentials.json',
         JSON.stringify({claudeAiOauth: {accessToken: token, expiresAt, subscriptionType: 'max'}}));
     try {
@@ -210,7 +210,7 @@ async function readers() {
         check('claude reader: a live reading', s.reading?.weekly.used === 61 && s.reading.session.used === 22.5 && s.error === null && s.source === 'live', JSON.stringify(s.error));
         check('claude reader: the plan comes from the sign-in', s.reading?.plan === 'max');
         check('claude reader: the headers the macOS app sends', requests().includes('GET /claude/ok Authorization=Bearer claude-test-token-1 anthropic-beta=oauth-2025-04-20') &&
-            requests().includes('User-Agent=claude-usage-widget/1.7.0 (GNOME)'), requests());
+            requests().includes('User-Agent=claude-usage-widget/1.8.0 (GNOME)'), requests());
         check('claude reader: history saved without the token', (U.readText(`${home}/data/history.json`) ?? '').includes('claude:seven_day') &&
             !(U.readText(`${home}/data/history.json`) ?? '').includes('claude-test-token'));
         await p.poll('claude', 2, false);

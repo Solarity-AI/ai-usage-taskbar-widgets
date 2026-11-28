@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.8.0 (2026-11-28)
+
 **Added (Windows):** `settings.json` reloads live. A hand edit applies at the next refresh (refresh interval, compact pill, every taskbar, position); an edit that can't be read keeps the last good settings and says why in the card until it is fixed.
 
 **Added (Windows):** `--render <folder>` writes PNG renders of the pill and card for fixture readings in both themes, and `--probe [<file.json>]` runs the collector once and reports its diagnostics as JSON.
