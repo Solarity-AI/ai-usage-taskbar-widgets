@@ -34,20 +34,36 @@ $script:Accent        = '#D97757' # product accent (card mark, pill dot, menu ch
 $script:MarkText      = 'C'
 # <<< product
 
+# ---------------------------------------------------------------- test modes
+# --render <folder>: PNG renders of the pill and card for fixture data. --probe [<file.json>]: 1 collector run and its
+# diagnostics as JSON (printed when no file is given). Both run beside an installed widget: no single-instance
+# check, no window on screen, and --render writes nothing to the widget's own folder.
+$script:TestMode = $null
+$script:TestArg  = $null
+if ($args.Count -ge 2 -and $args[0] -eq '--render') { $script:TestMode = 'render'; $script:TestArg = [string]$args[1] }
+elseif ($args.Count -ge 1 -and $args[0] -eq '--probe') { $script:TestMode = 'probe'; if ($args.Count -ge 2) { $script:TestArg = [string]$args[1] } }
+
 # ---------------------------------------------------------------- single instance / STA
 
 if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
-    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList @(
-        '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $PSCommandPath))
+    $relaunch = @('-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ('"{0}"' -f $PSCommandPath))
+    if ($script:TestMode) {
+        # A test mode waits for its STA copy and passes its exit code on.
+        $tp = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -NoNewWindow -Wait -PassThru -ArgumentList ($relaunch + @($args | ForEach-Object { '"{0}"' -f $_ }))
+        exit $tp.ExitCode
+    }
+    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -ArgumentList $relaunch
     exit 0
 }
 
-$script:CreatedNew = $false
-$script:Mutex = New-Object System.Threading.Mutex($true, ('Local\' + $script:AppName), [ref]$script:CreatedNew)
-if (-not $script:CreatedNew) {
-    $owned = $false
-    try { $owned = $script:Mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
-    if (-not $owned) { exit 0 }
+if (-not $script:TestMode) {
+    $script:CreatedNew = $false
+    $script:Mutex = New-Object System.Threading.Mutex($true, ('Local\' + $script:AppName), [ref]$script:CreatedNew)
+    if (-not $script:CreatedNew) {
+        $owned = $false
+        try { $owned = $script:Mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+        if (-not $owned) { exit 0 }
+    }
 }
 
 # ---------------------------------------------------------------- constants
@@ -74,6 +90,16 @@ $script:ChartH        = 56.0
 $script:Inv           = [Globalization.CultureInfo]::InvariantCulture
 # Windows PowerShell's registered app id: lets toasts work without registering a new app.
 $script:ToastAppId    = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+$script:ForceTheme    = $null                  # 'dark' or 'light' for --render; $null = follow Windows
+$script:SettingsStamp = [DateTime]::MinValue   # settings.json's last write time when it was last read or saved
+$script:SettingsError = ''                     # why a hand edit of settings.json could not be read ('' = fine)
+if ($script:TestMode -eq 'render') {
+    # Renders never touch the real settings, history, log or heartbeat: they all go to a scratch folder.
+    $script:AppDir = Join-Path ([IO.Path]::GetTempPath()) ('usage-widget-render-' + [Guid]::NewGuid().ToString('N'))
+    foreach ($pair in @(@('SettingsPath', 'settings.json'), @('HistoryPath', 'history.json'), @('AlertsPath', 'alerts.json'), @('LogPath', 'widget.log'), @('HeartbeatPath', 'heartbeat'), @('ExitMarkerPath', 'exited-by-user'))) {
+        Set-Variable -Scope Script -Name $pair[0] -Value (Join-Path $script:AppDir $pair[1])
+    }
+}
 
 # Display thresholds on PERCENT LEFT (unrounded): >=50 green, >=25 amber, >=10 orange, else red.
 $script:Thresholds = @(
@@ -742,13 +768,67 @@ function Read-JsonFile {
 
 function Read-Settings { return (ConvertTo-Settings (Read-JsonFile $script:SettingsPath) $script:DefaultPollSeconds) }
 
+function Get-SettingsStamp {
+    param([string]$Path)
+    try { if (Test-Path -LiteralPath $Path -PathType Leaf) { return [IO.File]::GetLastWriteTimeUtc($Path) } } catch { }
+    return [DateTime]::MinValue
+}
+
+function Read-SettingsFile {
+    # Reads settings.json for a live reload. A file that can't be read or parsed (saved half-way, locked by the
+    # editor, a typo) keeps LastGood and says why in .error, so a hand edit never drops the widget back to the
+    # defaults. Unlike Read-JsonFile it never renames or rewrites the file.
+    param([string]$Path, $LastGood, [int]$DefaultPoll)
+    try {
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return @{ settings = (ConvertTo-Settings $null $DefaultPoll); error = '' } }
+        $json = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($json -isnot [pscustomobject]) { throw 'the file is not a JSON object' }
+        return @{ settings = (ConvertTo-Settings $json $DefaultPoll); error = '' }
+    } catch {
+        $why = (([string]$_.Exception.Message) -split "`r?`n")[0].Trim()
+        $keep = $(if ($null -eq $LastGood) { 'using the defaults' } else { 'still using the last good settings' })
+        if ($null -eq $LastGood) { $LastGood = ConvertTo-Settings $null $DefaultPoll }
+        return @{ settings = $LastGood; error = ('settings.json could not be read: {0} ({1}).' -f $why, $keep) }
+    }
+}
+
+function Update-SettingsFromFile {
+    # Once per refresh: when settings.json changed on disk (edited by hand), read it again and apply it as the menu
+    # would. A failed read keeps the last good settings and is tried again next round (a locked file frees up).
+    # Returns $true when the settings or the error changed.
+    $stamp = Get-SettingsStamp $script:SettingsPath
+    if ($stamp -eq $script:SettingsStamp) { return $false }
+    $r = Read-SettingsFile $script:SettingsPath $script:Settings $script:DefaultPollSeconds
+    $script:SettingsStamp = $(if ($r.error) { [DateTime]::MaxValue } else { $stamp })
+    $errChanged = ($r.error -ne $script:SettingsError)
+    $script:SettingsError = $r.error
+    if ($r.error) {
+        if ($errChanged) { Write-Log $r.error }
+        return $errChanged
+    }
+    $old = $script:Settings
+    $script:Settings = $r.settings
+    Write-Log 'settings.json changed on disk; reloaded'
+    if ($null -ne $script:PollTimer -and [int]$old.poll -ne [int]$r.settings.poll) { $script:PollTimer.Interval = [TimeSpan]::FromSeconds($r.settings.poll) }
+    $moved = $false
+    foreach ($k in 'compact', 'all_taskbars', 'placement', 'x', 'y') { if ([string]$old[$k] -ne [string]$r.settings[$k]) { $moved = $true } }
+    if ($moved) {
+        foreach ($pp in @($script:Pills)) { $pp.UI.Sub.Visibility = $(if ($script:Settings.compact) { 'Collapsed' } else { 'Visible' }) }
+        try { Update-Placement } catch { Write-Log "placement error: $($_.Exception.Message)" }
+    }
+    return $true
+}
+
 function Save-Settings {
     try {
         if (-not (Test-Path -LiteralPath $script:AppDir)) { [void](New-Item -ItemType Directory -Path $script:AppDir -Force) }
         $s = $script:Settings
         $o = [ordered]@{ v = 2; placement = $s.placement; x = $s.x; y = $s.y; poll = $s.poll; pill = $s.pill; compact = $s.compact; details = [bool]$s.details
                          alerts = $s.alerts; alert_at = @($s.alert_at); alert_runout = $s.alert_runout; all_taskbars = $s.all_taskbars; snooze_until = [long]$s.snooze_until }
+        # A hand edit that could not be read is kept as settings.json.corrupt before the menu's change replaces it.
+        if ($script:SettingsError) { Save-CorruptCopy $script:SettingsPath; $script:SettingsError = '' }
         Write-AtomicText $script:SettingsPath (ConvertTo-Json -InputObject $o)
+        $script:SettingsStamp = Get-SettingsStamp $script:SettingsPath   # the widget's own save is not a hand edit
     } catch { Write-Log "could not save settings: $($_.Exception.Message)" }
 }
 
@@ -1663,6 +1743,7 @@ function Get-Brush {
 }
 
 function Get-ThemeName {
+    if ($script:ForceTheme) { return $script:ForceTheme }
     try {
         $v = Get-ItemPropertyValue -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name 'SystemUsesLightTheme' -ErrorAction Stop
         if ($v -eq 1) { return 'light' }
@@ -1941,17 +2022,24 @@ function Get-PillBySender {
     return $null
 }
 
-function New-Pill {
-    param([IntPtr]$Bar, [bool]$Primary)
+function New-PillVisual {
+    # The pill's window and named elements, not shown (New-Pill shows it; --render draws it off screen).
     $win = New-FromXaml $script:PillXaml
     $win.Title = $script:WindowTitle
     $ui = @{}
     foreach ($n in @([regex]::Matches($script:PillXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $ui[$n] = $win.FindName($n) }
     $ui.HeroTag.Text = Get-PillTag
-    $ui.Pill.ContextMenu = $script:Menu
     $ui.Pill.MinWidth = $(if ($script:Settings.compact) { $script:CompactWidth } else { $script:PillWidth })
     $ui.Sub.Visibility = $(if ($script:Settings.compact) { 'Collapsed' } else { 'Visible' })
     [Windows.Automation.AutomationProperties]::SetName($ui.Pill, $script:WindowTitle)
+    return @{ Win = $win; UI = $ui }
+}
+
+function New-Pill {
+    param([IntPtr]$Bar, [bool]$Primary)
+    $pv = New-PillVisual
+    $win = $pv.Win; $ui = $pv.UI
+    $ui.Pill.ContextMenu = $script:Menu
     $p = @{ Win = $win; Hwnd = $null; Bar = $Bar; Primary = $Primary; UI = $ui; Hidden = $false; FullChecks = 0; Mode = $null; Note = $null; AnchorSeenAt = $null }
     [void]$script:Pills.Add($p)
 
@@ -2077,6 +2165,7 @@ function Write-Heartbeat {
 function Start-Refresh {
     param([bool]$Force = $false)
     if ($null -ne $script:Proc) { return }           # no overlapping refreshes
+    try { [void](Update-SettingsFromFile) } catch { Write-Log "settings reload error: $($_.Exception.Message)" }
     if (-not (Test-Path -LiteralPath $script:CollectorPath -PathType Leaf)) {
         $msg = ('The collector file {0} is missing from {1}. An antivirus may have quarantined it: restore it from quarantine, or run install.ps1 again from the widget''s source folder (it reinstalls only what is missing).' -f $script:CollectorName, $PSScriptRoot)
         if ($script:CollectorFailure -ne $msg) { Write-Log "collector missing: $($script:CollectorPath)" }
@@ -2548,10 +2637,10 @@ function Update-View {
             $ui.CardHero.Text = $st.hero; $ui.CardHero.Foreground = $T.grayB; $ui.CardHero.Opacity = 1.0
             $ui.CardHeroLabel.Text = $(if ($script:Refreshing) { "reading $($script:ProductName) usage..." } else { 'used this week' })
             foreach ($n in 'PlanBadge', 'PaceBox', 'SessionPaceBox', 'ChartPanel', 'PaceLines', 'TopDivider') { $ui[$n].Visibility = 'Collapsed' }
-            $ui.StatusText.Text = $script:CollectorFailure
-            $ui.StatusLabel.Text = 'NO READING YET'
+            $ui.StatusText.Text = (@($script:CollectorFailure, $script:SettingsError) | Where-Object { $_ }) -join [Environment]::NewLine
+            $ui.StatusLabel.Text = $(if ($script:CollectorFailure) { 'NO READING YET' } else { 'CHECK THIS' })
             Set-BoxColors $ui.StatusBar $T.pace.amber $ui.StatusLabel $ui.StatusText
-            $ui.StatusBar.Visibility = $(if ($script:CollectorFailure) { 'Visible' } else { 'Collapsed' })
+            $ui.StatusBar.Visibility = $(if ($script:CollectorFailure -or $script:SettingsError) { 'Visible' } else { 'Collapsed' })
             $ui.FooterText.Text = 'Click to refresh ' + $dot + ' right-click for settings'
             return
         }
@@ -2637,6 +2726,7 @@ function Update-View {
         if ($d.account_warning) { [void]$status.Add([string]$d.account_warning) }
         if ($needsSignIn -and [string]$d.error.message -notmatch 'Sign in again') { [void]$status.Add(('To fix it: right-click the pill ' + [char]0x203A + ' Sign in again.')) }
         if ($script:CollectorFailure) { [void]$status.Add($script:CollectorFailure) }
+        if ($script:SettingsError) { [void]$status.Add($script:SettingsError) }
         # Placement notes only when the pill could not go where it belongs (a small nudge left is not news).
         foreach ($n in @($script:Pills | Where-Object { $_.Note -and $_.Mode -ne 'manual' } | ForEach-Object { $_.Note } | Select-Object -Unique)) { [void]$status.Add($n) }
         $warn = ($status.Count -gt 0)
@@ -2879,6 +2969,241 @@ function Stop-Widget {
     [Windows.Application]::Current.Shutdown()
 }
 
+# ---------------------------------------------------------------- test modes: --render and --probe
+
+$script:TestExit = 0
+
+function New-RenderData {
+    # Fixture readings for --render, relative to now, in the collector's JSON shape (round-tripped through JSON
+    # so the widget sees exactly the types a real reading has).
+    param([string]$Kind, [DateTime]$Now)
+    if ($Kind -eq 'loading') { return $null }
+    $iso = { param($t) $t.ToString('yyyy-MM-ddTHH:mm:ssZ', $script:Inv) }
+    $win = { param($used, $secs, $resets) [ordered]@{ used = [double]$used; left = [double](100 - $used); window_seconds = [long]$secs; resets_at = (& $iso $resets) } }
+    $wk = 42; $ss = 18
+    if ($Kind -eq 'heavy') { $wk = 88; $ss = 95 }
+    $wReset = $Now.AddDays(3).AddHours(5); $sReset = $Now.AddHours(2).AddMinutes(10)
+    $d = [ordered]@{
+        schema_version = 1; weekly = (& $win $wk 604800 $wReset); session = (& $win $ss 18000 $sReset); scoped = @(); plan = 'pro'
+        extra_usage = $null; fetched_at = (& $iso $Now.AddSeconds(-40)); status = 'ok'; source = 'live'; stale = $false; age_seconds = 40
+        account_verified = $true; limit_reached = $null; unclassified = @(); reset_passed = @(); notice = $null; account_warning = $null
+        error = $null; collected_at = (& $iso $Now)
+    }
+    if ($script:ProductKey -eq 'claude') {
+        $sc = & $win ([Math]::Round($wk * 0.6)) 604800 $wReset
+        $sc.id = 'seven_day_opus'; $sc.name = 'Opus'; $sc.kind = 'weekly'
+        $d.scoped = @($sc)
+    }
+    if ($Kind -eq 'stale') {
+        $d.source = 'cache'; $d.stale = $true; $d.status = 'stale'; $d.fetched_at = (& $iso $Now.AddHours(-3)); $d.age_seconds = 10800
+        $d.error = [ordered]@{ code = 'http_429'; http_status = 429; message = ('The {0} usage service is rate-limiting requests; retrying in 4 minutes.' -f $script:ProductName) }
+    }
+    if ($Kind -eq 'signin') {
+        $d.weekly = $null; $d.session = $null; $d.scoped = @(); $d.status = 'unavailable'; $d.source = 'none'; $d.fetched_at = $null; $d.age_seconds = $null
+        $d.error = [ordered]@{ code = 'auth_expired'; http_status = $null; message = ('The {0} sign-in on this PC expired.' -f $script:ProductName) }
+    }
+    return ((ConvertTo-Json -InputObject $d -Depth 6) | ConvertFrom-Json)
+}
+
+function New-RenderHistory {
+    # A week of hourly readings that climb to the fixture's figure, so --render can draw the details chart.
+    param($Data, [DateTime]$Now)
+    $h = New-History
+    if ($null -eq $Data -or $null -eq $Data.weekly) { return $h }
+    $reset = ConvertTo-UtcTime $Data.weekly.resets_at
+    $start = $reset.AddSeconds(-604800)
+    $hours = [int][Math]::Floor(($Now - $start).TotalHours)
+    for ($i = 0; $i -le $hours; $i++) {
+        $t = $start.AddHours($i)
+        $used = [Math]::Round([double]$Data.weekly.used * $i / [Math]::Max(1, $hours), 1)
+        $w = [pscustomobject]@{ used = $used; left = 100 - $used; window_seconds = 604800; resets_at = $Data.weekly.resets_at }
+        [void](Add-WindowSample $h.w (ConvertTo-Unix $t) $w)
+    }
+    return $h
+}
+
+function Save-RenderPng {
+    # Lays out an element that is not on screen and saves it as a PNG at Scale (1 = 96 DPI).
+    param($Element, [string]$Path, [double]$Scale)
+    $Element.Measure((New-Object Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    $Element.Arrange((New-Object Windows.Rect($Element.DesiredSize)))
+    $Element.UpdateLayout()
+    $w = [int][Math]::Ceiling($Element.ActualWidth * $Scale)
+    $h = [int][Math]::Ceiling($Element.ActualHeight * $Scale)
+    $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, (96.0 * $Scale), (96.0 * $Scale), [Windows.Media.PixelFormats]::Pbgra32)
+    $bmp.Render($Element)
+    $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder
+    $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+    $fs = [IO.File]::Create($Path)
+    try { $enc.Save($fs) } finally { $fs.Dispose() }
+}
+
+function Invoke-Render {
+    # --render <folder>: pill-{theme}-{kind}-{100|150|200}.png on a taskbar-coloured strip and
+    # card-{theme}-{kind}-125.png on a wallpaper gradient for each fixture, plus render.txt ("N images").
+    # Exit 0, or 1 when a render failed (the reason goes to stderr).
+    param([string]$Dir)
+    try {
+        Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+        [void](New-Item -ItemType Directory -Path $Dir -Force)
+        $now = [DateTime]::UtcNow
+        $script:Proc = $null; $script:Refreshing = $false; $script:CollectorFailure = $null; $script:SignInProc = $null
+        $script:CardVisible = $false; $script:CardPinned = $false; $script:CardOwner = $null; $script:ManualRefresh = $false
+        $script:AlertsSent = @{}; $script:HistoryDirty = $false
+        $script:Pills = New-Object System.Collections.ArrayList
+        $card = New-FromXaml $script:CardXaml
+        $script:UI = @{}
+        foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
+        $script:UI.CardTitle.Text = $script:WindowTitle
+        $cardRoot = $card.Content
+        $card.Content = $null
+        $cardHost = New-Object Windows.Controls.Grid
+        $cardHost.Width = 330
+        [void]$cardHost.Children.Add($cardRoot)
+        $fonts = New-Object Windows.Media.FontFamily('Segoe UI Variable Text, Segoe UI')
+        $count = 0
+        $jobs = New-Object System.Collections.ArrayList
+        foreach ($k in 'sample', 'heavy', 'stale', 'signin', 'loading', 'details') { [void]$jobs.Add(@{ name = $k; data = $k; pills = @(100, 150, 200); card = $true }) }
+        [void]$jobs.Add(@{ name = 'compact'; data = 'sample'; pills = @(100, 150); card = $false; compact = $true })
+        [void]$jobs.Add(@{ name = 'snoozed'; data = 'sample'; pills = @(); card = $true; snoozed = $true })
+        [void]$jobs.Add(@{ name = 'settings-error'; data = 'sample'; pills = @(); card = $true; settingsError = $true })
+        foreach ($theme in 'dark', 'light') {
+            $script:ForceTheme = $theme
+            $script:ThemeCache = @{ name = $null }
+            $bar = Get-Brush $(if ($theme -eq 'dark') { '#FF1C1C1C' } else { '#FFEEEEEE' })
+            $c1 = [Windows.Media.ColorConverter]::ConvertFromString($(if ($theme -eq 'dark') { '#FF0B1026' } else { '#FFDCE6F5' }))
+            $c2 = [Windows.Media.ColorConverter]::ConvertFromString($(if ($theme -eq 'dark') { '#FF2B1640' } else { '#FFF5E6F0' }))
+            $wallBrush = New-Object Windows.Media.LinearGradientBrush($c1, $c2, 60.0)
+            foreach ($j in $jobs) {
+                $script:Settings = ConvertTo-Settings $null $script:DefaultPollSeconds
+                if ($j.name -eq 'details') { $script:Settings.details = $true }
+                if ($j.compact) { $script:Settings.compact = $true }
+                if ($j.snoozed) { $script:Settings.snooze_until = [double](ConvertTo-Unix $now.AddHours(10)) }
+                $script:SettingsError = $(if ($j.settingsError) { 'settings.json could not be read: Invalid JSON primitive: pol. (still using the last good settings).' } else { '' })
+                $script:Data = New-RenderData $j.data $now
+                $script:History = New-RenderHistory $script:Data $now
+                $script:PillState = $null
+                foreach ($sc in $j.pills) {
+                    $pv = New-PillVisual
+                    $pillRoot = $pv.Win.Content
+                    $pv.Win.Content = $null
+                    $script:Pills.Clear()
+                    [void]$script:Pills.Add(@{ Win = $pv.Win; UI = $pv.UI; Hidden = $false; Mode = $null; Note = $null; Primary = $true })
+                    Update-View
+                    $wall = New-Object Windows.Controls.Border
+                    $wall.Background = $bar; $wall.Padding = '24,6.5,24,6.5'; $wall.UseLayoutRounding = $true
+                    [Windows.Media.TextOptions]::SetTextFormattingMode($wall, [Windows.Media.TextFormattingMode]::Display)
+                    $wall.Child = $pillRoot
+                    Save-RenderPng $wall (Join-Path $Dir ('pill-{0}-{1}-{2}.png' -f $theme, $j.name, $sc)) ($sc / 100.0)
+                    $wall.Child = $null
+                    $count++
+                }
+                if ($j.card) {
+                    $script:Pills.Clear()
+                    Update-View
+                    $wall = New-Object Windows.Controls.Border
+                    $wall.Background = $wallBrush; $wall.Padding = '6'; $wall.UseLayoutRounding = $true
+                    [Windows.Documents.TextElement]::SetFontFamily($wall, $fonts)
+                    [Windows.Media.TextOptions]::SetTextFormattingMode($wall, [Windows.Media.TextFormattingMode]::Display)
+                    $wall.Child = $cardHost
+                    Save-RenderPng $wall (Join-Path $Dir ('card-{0}-{1}-125.png' -f $theme, $j.name)) 1.25
+                    $wall.Child = $null
+                    $count++
+                }
+            }
+        }
+        [IO.File]::WriteAllText((Join-Path $Dir 'render.txt'), "$count images`r`n")
+        $errors = @()
+        if (Test-Path -LiteralPath $script:LogPath) { $errors = @(Get-Content -LiteralPath $script:LogPath | Where-Object { $_ -match 'render error' }) }
+        if ($errors.Count -gt 0) { [Console]::Error.WriteLine("render failed: $($errors[0])"); $script:TestExit = 1 }
+        else { [Console]::Out.WriteLine("$count images in $Dir") }
+    } catch {
+        [Console]::Error.WriteLine("render failed: $($_.Exception.Message)")
+        $script:TestExit = 1
+    } finally {
+        Remove-Item -LiteralPath $script:AppDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-Probe {
+    # --probe [<file.json>]: runs the collector once with -Diagnostics, as the widget would, and reports what it
+    # saw: the settings file, the collector's exit code and time, the reading, and its diag: and warn: lines.
+    # Exit 0 when the collector gave a fresh reading, 5 when it did not, 2 when the report could not be written.
+    param([string]$OutFile)
+    $taken = [DateTime]::UtcNow
+    $rs = Read-SettingsFile $script:SettingsPath $null $script:DefaultPollSeconds
+    $r = [ordered]@{
+        taken_utc = $taken.ToString('o'); product = $script:ProductKey; version = $script:Version; widget = $PSCommandPath
+        collector = $script:CollectorPath; settings_file = $script:SettingsPath; settings_found = (Test-Path -LiteralPath $script:SettingsPath -PathType Leaf)
+        settings_error = $(if ($rs.error) { $rs.error } else { $null }); poll_seconds = [int]$rs.settings.poll
+        collector_exit = $null; collector_seconds = $null; collector_failure = $null
+        status = $null; source = $null; stale = $null; fetched_at = $null; age_seconds = $null; plan = $null
+        weekly = $null; session = $null; scoped = @(); error = $null; notice = $null; account_warning = $null
+        warnings = @(); diagnostics = [ordered]@{}
+    }
+    $fresh = $false
+    if (-not (Test-Path -LiteralPath $script:CollectorPath -PathType Leaf)) {
+        $r.collector_failure = "collector missing: $($script:CollectorPath)"
+    } else {
+        $p = $null
+        try {
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+            $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Diagnostics' -f $script:CollectorPath
+            $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = $env:USERPROFILE
+            $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+            $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+            $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $outTask = $p.StandardOutput.ReadToEndAsync()
+            $errTask = $p.StandardError.ReadToEndAsync()
+            if (-not $p.WaitForExit($script:CollectorTimeoutSeconds * 1000)) {
+                try { [void](Stop-ProcessTree $p.Id) } catch { }
+                $r.collector_failure = "collector timed out after $($script:CollectorTimeoutSeconds) s"
+            } else {
+                [void]$outTask.Wait(5000); [void]$errTask.Wait(5000)
+                $r.collector_exit = $p.ExitCode
+                $r.collector_seconds = [Math]::Round($sw.Elapsed.TotalSeconds, 2)
+                foreach ($line in ([string]$errTask.Result -split "`r?`n")) {
+                    if ($line -match '^warn: (.*)$') { $r.warnings += $Matches[1].Trim() }
+                    elseif ($line -match '^diag: (.*)$') { foreach ($kv in ($Matches[1].Trim() -split '\s+')) { $i = $kv.IndexOf('='); if ($i -gt 0) { $r.diagnostics[$kv.Substring(0, $i)] = $kv.Substring($i + 1) } } }
+                }
+                $d = $null
+                try { $d = [string]$outTask.Result | ConvertFrom-Json } catch { $d = $null }
+                if ($null -eq $d -or $null -eq $d.schema_version) {
+                    $r.collector_failure = 'collector output is not a valid reading'
+                } else {
+                    foreach ($k in 'status', 'source', 'stale', 'fetched_at', 'age_seconds', 'plan', 'notice', 'account_warning') { $r[$k] = $d.$k }
+                    foreach ($k in 'weekly', 'session') {
+                        $w = $d.$k
+                        if ($null -ne $w) {
+                            $rt = ConvertTo-UtcTime $w.resets_at
+                            $r[$k] = [ordered]@{ used = $w.used; resets_at = $w.resets_at; resets_in_seconds = $(if ($null -ne $rt) { [long][Math]::Round(($rt - $taken).TotalSeconds) } else { $null }) }
+                        }
+                    }
+                    $r.scoped = @(@($d.scoped) | Where-Object { $null -ne $_ } | ForEach-Object { [ordered]@{ id = $_.id; name = $_.name; used = $_.used; resets_at = $_.resets_at } })
+                    if ($null -ne $d.error) { $r.error = [ordered]@{ code = $d.error.code; message = $d.error.message } }
+                    $fresh = ($p.ExitCode -eq 0)
+                }
+            }
+        } catch {
+            $r.collector_failure = "collector could not be started: $($_.Exception.Message)"
+        } finally {
+            if ($null -ne $p) { try { $p.Dispose() } catch { } }
+        }
+    }
+    $json = ConvertTo-Json -InputObject $r -Depth 6
+    $script:TestExit = $(if ($fresh) { 0 } else { 5 })
+    try {
+        if ($OutFile) { [IO.File]::WriteAllText($OutFile, $json, (New-Object Text.UTF8Encoding($false))) }
+        else { [Console]::Out.WriteLine($json) }
+    } catch {
+        [Console]::Error.WriteLine("probe report not written: $($_.Exception.Message)")
+        $script:TestExit = 2
+    }
+}
+
 # ---------------------------------------------------------------- main
 
 function Start-Widget {
@@ -2890,6 +3215,7 @@ function Start-Widget {
     Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
     $script:Settings = Read-Settings
+    $script:SettingsStamp = Get-SettingsStamp $script:SettingsPath
     $script:History = Read-History $script:HistoryPath
     $script:AlertsSent = Read-AlertsSent
     $script:HistoryDirty = $false
@@ -2984,4 +3310,7 @@ function Start-Widget {
     try { $script:Mutex.ReleaseMutex() } catch { }
 }
 
+# Test modes set $script:TestExit; their output never mixes with the exit code.
+if ($script:TestMode -eq 'render') { Invoke-Render $script:TestArg | Out-Null; exit $script:TestExit }
+if ($script:TestMode -eq 'probe') { Invoke-Probe $script:TestArg | Out-Null; exit $script:TestExit }
 Start-Widget

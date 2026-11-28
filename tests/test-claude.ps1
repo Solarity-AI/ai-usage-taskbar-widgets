@@ -661,5 +661,81 @@ $nr = @{
     'antigravity_closed' = (Get-NoReadingText ([pscustomobject]@{ error = [pscustomobject]@{ code = 'antigravity_closed' } }) $null) }
 Check 'no reading: rate limit, sign-in, outage, offline and timeout each named; none says unavailable' ($nr['http_429'] -match 'rate limited' -and $nr['auth_expired'] -match 'sign in' -and $nr['http_503'] -match 'retrying' -and $nr['network'] -match 'offline' -and $nr['timeout'] -match 'retrying' -and $nr['antigravity_closed'] -eq 'open Antigravity' -and @($nr.Values | Where-Object { $_ -match 'unavailable' -or -not $_ }).Count -eq 0) (($nr.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join '; ')
 
+# ---- settings.json reloads live: a hand edit applies at the next refresh; a broken edit keeps the last good settings
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-SettingsStamp', 'Read-SettingsFile', 'Update-SettingsFromFile', 'Save-Settings' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
+$rlDir = Join-Path $Root 'reload'; [void](New-Item -ItemType Directory -Path $rlDir -Force)
+$saveAppDir = $script:AppDir; $script:AppDir = $rlDir; $script:LogPath = Join-Path $rlDir 'widget.log'
+$script:SettingsPath = Join-Path $rlDir 'settings.json'; $script:DefaultPollSeconds = 120; $script:Pills = @()
+$script:Placed = 0; function Update-Placement { $script:Placed++ }
+$script:PollTimer = [pscustomobject]@{ Interval = [TimeSpan]::FromSeconds(120) }
+$rlAt = [DateTime]::UtcNow.AddMinutes(-10)
+function Set-RlFile([string]$Text) { [IO.File]::WriteAllText($script:SettingsPath, $Text, $utf8); $script:rlAt = $script:rlAt.AddSeconds(5); [IO.File]::SetLastWriteTimeUtc($script:SettingsPath, $script:rlAt) }
+Set-RlFile '{"v":2,"poll":120}'
+$script:Settings = ConvertTo-Settings (Read-JsonFile $script:SettingsPath) 120; $script:SettingsStamp = Get-SettingsStamp $script:SettingsPath; $script:SettingsError = ''
+$rl0 = Update-SettingsFromFile
+Set-RlFile '{"v":2,"poll":300,"compact":true}'
+$rl1 = Update-SettingsFromFile
+Check 'reload: an unchanged settings.json is not read again' (-not $rl0) "changed=$rl0"
+Check 'reload: a hand edit applies at the next refresh (poll timer, compact pill placed again)' ($rl1 -and $script:Settings.poll -eq 300 -and $script:Settings.compact -and $script:PollTimer.Interval.TotalSeconds -eq 300 -and $script:Placed -eq 1) "poll=$($script:Settings.poll) compact=$($script:Settings.compact) placed=$($script:Placed)"
+Set-RlFile '{"v":2,"poll":'
+$rl2 = Update-SettingsFromFile
+$rl3 = Update-SettingsFromFile
+Check 'reload: a broken edit keeps the last good settings and says why, file left as is' ($rl2 -and $script:Settings.poll -eq 300 -and $script:SettingsError -match '^settings\.json could not be read: .*still using the last good settings' -and [IO.File]::ReadAllText($script:SettingsPath) -eq '{"v":2,"poll":' -and -not (Test-Path ($script:SettingsPath + '.corrupt'))) $script:SettingsError
+Check 'reload: a broken file is read again next round, logged once' (-not $rl3 -and $script:SettingsStamp -eq [DateTime]::MaxValue -and @(Get-Content (Join-Path $rlDir 'widget.log') -ErrorAction SilentlyContinue | Where-Object { $_ -match 'could not be read' }).Count -eq 1) "again=$rl3"
+Set-RlFile '{"v":2,"poll":60}'
+$rl4 = Update-SettingsFromFile
+Check 'reload: fixing the file clears the message and applies it' ($rl4 -and $script:SettingsError -eq '' -and $script:Settings.poll -eq 60 -and $script:PollTimer.Interval.TotalSeconds -eq 60) "err=$($script:SettingsError)"
+Set-RlFile '{oops'
+[void](Update-SettingsFromFile)
+Save-Settings
+$rl5 = Update-SettingsFromFile
+Check 'reload: a menu change over a broken file keeps it as .corrupt and is not reloaded as an edit' ((Test-Path ($script:SettingsPath + '.corrupt')) -and $script:SettingsError -eq '' -and -not $rl5 -and ((Get-Content $script:SettingsPath -Raw | ConvertFrom-Json).poll -eq 60)) "reloaded=$rl5"
+$script:AppDir = $saveAppDir; $script:LogPath = Join-Path $Root 'widget.log'
+Remove-Item function:Update-Placement
+
+# ---- --render: PNGs of every fixture, nothing written to the real widget folder
+$rdOut = Join-Path $Root 'render'; $rdLad = Join-Path $Root 'render-lad'; [void](New-Item -ItemType Directory -Path $rdLad -Force)
+$saveLad = $env:LOCALAPPDATA
+try { $env:LOCALAPPDATA = $rdLad; $rdText = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdOut 2>&1; $rdExit = $LASTEXITCODE } finally { $env:LOCALAPPDATA = $saveLad }
+$rdPngs = @(Get-ChildItem -Path $rdOut -Filter *.png -ErrorAction SilentlyContinue)
+$rdTxt = $(if (Test-Path (Join-Path $rdOut 'render.txt')) { (Get-Content (Join-Path $rdOut 'render.txt') -Raw).Trim() } else { '' })
+Check '--render: 56 PNGs (pill x3 scales and card per fixture, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 56 -and $rdTxt -eq '56 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $rdText"
+Add-Type -AssemblyName System.Drawing
+$rdDims = @{}
+foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dark-details-125.png', 'pill-dark-compact-100.png') {
+    $pth = Join-Path $rdOut $n
+    if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $rdDims[$n] = @($im.Width, $im.Height) } finally { $im.Dispose() } }
+}
+$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-dark-details-125.png'][0] -in 427, 428 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
+Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 427-428 px wide at 125%, compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+Check '--render: nothing written to the widget folder in LOCALAPPDATA' (@(Get-ChildItem -Path $rdLad -Force).Count -eq 0) ''
+
+# ---- --probe: 1 collector run with its diagnostics, as JSON
+$pbDir = Join-Path $Root 'probe'; [void](New-Item -ItemType Directory -Path $pbDir -Force)
+Copy-Item -LiteralPath $Widget -Destination (Join-Path $pbDir 'claude-usage-widget.ps1')
+$fakeCollector = @'
+param([switch]$Force, [switch]$Diagnostics)
+$r = (Get-Date).ToUniversalTime().AddDays(2).ToString('yyyy-MM-ddTHH:mm:ssZ')
+[Console]::Out.Write((ConvertTo-Json -Depth 5 -InputObject ([ordered]@{ schema_version = 1; status = 'ok'; source = 'live'; stale = $false; plan = 'pro'; fetched_at = $r
+    weekly = [ordered]@{ used = 42.0; left = 58.0; window_seconds = 604800; resets_at = $r }; session = $null; scoped = @(); error = $null })))
+[Console]::Error.WriteLine('warn: cache not saved: disk full')
+if ($Diagnostics) { [Console]::Error.WriteLine('diag: http_calls=1 cache=miss source=live status=ok exit=0') }
+exit ([int]$env:PROBE_FAKE_EXIT)
+'@
+[IO.File]::WriteAllText((Join-Path $pbDir 'claude-usage.ps1'), $fakeCollector, (New-Object Text.UTF8Encoding($true)))
+$pbLad = Join-Path $Root 'probe-lad'; [void](New-Item -ItemType Directory -Path (Join-Path $pbLad 'ClaudeUsageWidget') -Force)
+[IO.File]::WriteAllText((Join-Path $pbLad 'ClaudeUsageWidget\settings.json'), '{"poll":', $utf8)
+$pbOut = Join-Path $pbDir 'probe.json'
+try {
+    $env:LOCALAPPDATA = $pbLad; $env:PROBE_FAKE_EXIT = '0'
+    [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $pbDir 'claude-usage-widget.ps1') --probe $pbOut 2>&1); $pbExit = $LASTEXITCODE
+    $env:PROBE_FAKE_EXIT = '3'
+    $pbStdout = (& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $pbDir 'claude-usage-widget.ps1') --probe 2>&1) -join "`n"; $pbExit2 = $LASTEXITCODE
+} finally { $env:LOCALAPPDATA = $saveLad; Remove-Item Env:\PROBE_FAKE_EXIT -ErrorAction SilentlyContinue }
+$pb = $null; try { $pb = Get-Content $pbOut -Raw | ConvertFrom-Json } catch { }
+Check '--probe: reading, exit code, time, diag: and warn: lines in the JSON, exit 0' ($pbExit -eq 0 -and $null -ne $pb -and $pb.product -eq 'claude' -and $pb.collector_exit -eq 0 -and $null -ne $pb.collector_seconds -and $pb.weekly.used -eq 42 -and $pb.weekly.resets_in_seconds -gt 0 -and $pb.diagnostics.http_calls -eq '1' -and @($pb.warnings).Count -eq 1 -and $pb.status -eq 'ok') "exit=$pbExit json=$(if ($pb) { ($pb | ConvertTo-Json -Compress -Depth 4).Substring(0, 200) })"
+Check '--probe: a broken settings.json is reported, never renamed' ($null -ne $pb -and $pb.settings_error -match 'could not be read' -and -not (Test-Path (Join-Path $pbLad 'ClaudeUsageWidget\settings.json.corrupt'))) "$($pb.settings_error)"
+Check '--probe: a failed collector exits 5 and the report goes to stdout without a file' ($pbExit2 -eq 5 -and $pbStdout -match '"collector_exit":\s*3') "exit=$pbExit2"
+
 $results | Format-Table -AutoSize -Wrap | Out-String -Width 220
 "PASS={0} FAIL={1}" -f @($results | Where-Object Result -eq 'PASS').Count, @($results | Where-Object Result -eq 'FAIL').Count
