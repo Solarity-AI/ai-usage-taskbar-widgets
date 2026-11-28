@@ -1,6 +1,6 @@
 ## What changed
 
-<!-- 1 or 2 sentences, and which widget it touches (Claude, Codex, macOS). -->
+<!-- 1 or 2 sentences, and which widget it touches (Claude, Codex, Antigravity, macOS). -->
 
 Fixes #
 
