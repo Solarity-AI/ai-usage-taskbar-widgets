@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in the Claude or Codex widget doesn't work as expected.
+description: Something in the Claude, Codex or Antigravity widget doesn't work as expected.
 labels: [bug]
 body:
   - type: markdown
@@ -14,7 +14,8 @@ body:
       options:
         - Claude
         - Codex
-        - Both
+        - Antigravity
+        - More than one
     validations:
       required: true
   - type: input
