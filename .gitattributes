@@ -4,3 +4,4 @@
 *.png binary
 # cmd.exe needs CRLF line endings
 *.cmd text eol=crlf
+tools/privacy-check.sh text eol=lf
