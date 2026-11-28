@@ -12,6 +12,9 @@
     then restarts only the Antigravity widget. Saved placement (settings.json), history and the usage cache are
     kept. Files that are already identical are not rewritten.
 
+    Rollback: the installed files are kept as <name>.old until the new widget has started. If an update fails
+    part-way, or the new widget does not stay running, the previous version is put back and restarted.
+
     Sandboxed shells: some desktop apps run their built-in terminals with a private, redirected
     copy of %LOCALAPPDATA%. Files written there are invisible to Windows at sign-in, so the widget would never
     autostart. The installer detects this and re-runs itself once through a temporary Task Scheduler task
@@ -28,6 +31,8 @@ param(
     [string]$TaskLog
 )
 $ErrorActionPreference = 'Stop'
+# An unexpected error after a file was replaced rolls back like any failed step.
+trap { Stop-Install ('Unexpected error: {0}' -f $_.Exception.Message) }
 if ($TaskLog) { try { Start-Transcript -LiteralPath $TaskLog -Force | Out-Null } catch { } }
 
 $Package      = @('antigravity-usage.ps1', 'antigravity-usage-widget.ps1', 'install.ps1', 'uninstall.ps1', 'watchdog.ps1')
@@ -54,9 +59,83 @@ function Exit-Install {
 function Stop-Install {
     param([string]$Text)
     Write-Tag '      FAIL ' 'Red' $Text
+    Undo-Install
     Write-Host ''
     Write-Host 'Installation stopped.' -ForegroundColor Red
     Exit-Install 1
+}
+
+# ---------------------------------------------------------------- rollback
+# The installed files are kept as <name>.old until the new version has started and stays running, so an update that
+# fails part-way or does not start can be rolled back. Path parameters only: the tests run these in a scratch folder.
+function Backup-PreviousInstall {
+    # Copies each installed file to <name>.old (an older leftover .old goes first). Returns the names that had an
+    # installed copy: none on a first install, so there is nothing to roll back to.
+    param([string]$Dir, [string[]]$Files)
+    $kept = New-Object System.Collections.ArrayList
+    foreach ($f in $Files) {
+        $dst = Join-Path $Dir $f
+        Remove-Item -LiteralPath ($dst + '.old') -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $dst -PathType Leaf) { Copy-Item -LiteralPath $dst -Destination ($dst + '.old') -Force; [void]$kept.Add($f) }
+    }
+    return $kept.ToArray()   # callers wrap the call in @(): a first install gives an empty list
+}
+
+function Restore-PreviousInstall {
+    # Puts the previous version back: each .old copy over the new file; a file the previous version did not have
+    # is removed. Returns $false when a file could not be put back.
+    param([string]$Dir, [string[]]$Files, [string[]]$Kept)
+    $ok = $true
+    foreach ($f in $Files) {
+        $dst = Join-Path $Dir $f
+        try {
+            if (@($Kept) -contains $f) { Move-Item -LiteralPath ($dst + '.old') -Destination $dst -Force -ErrorAction Stop }
+            elseif (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force -ErrorAction Stop }
+        } catch { $ok = $false }
+    }
+    return $ok
+}
+
+function Remove-PreviousInstall {
+    # The new version passed: its .old copies are no longer the way back.
+    param([string]$Dir, [string[]]$Files)
+    foreach ($f in $Files) { Remove-Item -LiteralPath ((Join-Path $Dir $f) + '.old') -Force -ErrorAction SilentlyContinue }
+}
+
+$script:Kept = $null        # names kept as .old during this install; $null = nothing replaced yet
+$script:Launched = $false   # the new widget was started (step 5): a rollback stops it and starts the previous one
+
+function Undo-Install {
+    # Rolls a failed update back to the previous version and restarts it if the new one had replaced it.
+    $kept = $script:Kept
+    $script:Kept = $null
+    if ($null -eq $kept -or @($kept).Count -eq 0) { return }
+    if ($script:Launched) { foreach ($p in @(Get-WidgetProcesses)) { try { Stop-ProcessTree ([int]$p.ProcessId) } catch { } } }
+    if (-not (Restore-PreviousInstall $InstallDir $Package $kept)) {
+        Write-Note ('Your previous version could not be fully put back. Run the installer again, or copy the .old files in {0} back by hand.' -f $InstallDir)
+        return
+    }
+    if (-not $script:Launched) { Write-Note 'Your previous version was put back.'; return }
+    if ($NoLaunch) { Write-Note 'Your previous version was put back.'; return }
+    try {
+        Start-Process -FilePath $PsExe -WindowStyle Hidden -WorkingDirectory $InstallDir -ArgumentList @(
+            '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $WidgetPath))
+        Write-Note 'Your previous version was put back and restarted.'
+    } catch { Write-Note 'Your previous version was put back. Start it from the Start menu.' }
+}
+
+function Stop-ProcessTree {
+    # Stops a process and every descendant: a refresh in flight has a collector child (and maybe the official CLI)
+    # that would otherwise keep running and write its state file back into the folder being removed.
+    param([int]$RootId)
+    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
+    $ids = New-Object System.Collections.ArrayList
+    [void]$ids.Add($RootId)
+    for ($i = 0; $i -lt $ids.Count; $i++) {
+        foreach ($c in $all) { if ($c.ParentProcessId -eq $ids[$i] -and $c.ProcessId -ne $PID -and -not $ids.Contains([int]$c.ProcessId)) { [void]$ids.Add([int]$c.ProcessId) } }
+    }
+    for ($i = $ids.Count - 1; $i -ge 1; $i--) { try { Stop-Process -Id $ids[$i] -Force -ErrorAction Stop } catch { } }
+    Stop-Process -Id $RootId -Force -ErrorAction Stop   # the caller reports whether the widget itself stopped
 }
 
 function Test-AppDataRedirected {
@@ -201,6 +280,9 @@ Write-Step 3 'Installing into %LOCALAPPDATA%\AntigravityUsageWidget'
 try {
     if (-not (Test-Path -LiteralPath $InstallDir)) { [void](New-Item -ItemType Directory -Path $InstallDir -Force); Write-Ok 'Created install folder' }
 } catch { Stop-Install ('Could not create {0}: {1}' -f $InstallDir, $_.Exception.Message) }
+# Keep the installed version until the new one has started, so a failed update can go back to it.
+try { $script:Kept = @(Backup-PreviousInstall $InstallDir $Package) } catch { Stop-Install ('Could not keep a copy of the installed version in {0}: {1}' -f $InstallDir, $_.Exception.Message) }
+if ($script:Kept.Count -gt 0) { Write-Ok 'Kept the installed version until the new one starts' }
 foreach ($f in $Package) {
     $src = Join-Path $SourceDir $f
     $dst = Join-Path $InstallDir $f
@@ -276,19 +358,6 @@ try {
     Write-Ok "Watchdog task: $WatchdogTask (every 5 minutes)"
 } catch { Write-Note ('Watchdog task not created: {0}' -f $_.Exception.Message) }
 
-function Stop-ProcessTree {
-    # Stops a process and every descendant: a refresh in flight has a collector child (and maybe the official CLI)
-    # that would otherwise keep running and write its state file back into the folder being removed.
-    param([int]$RootId)
-    $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction SilentlyContinue)
-    $ids = New-Object System.Collections.ArrayList
-    [void]$ids.Add($RootId)
-    for ($i = 0; $i -lt $ids.Count; $i++) {
-        foreach ($c in $all) { if ($c.ParentProcessId -eq $ids[$i] -and $c.ProcessId -ne $PID -and -not $ids.Contains([int]$c.ProcessId)) { [void]$ids.Add([int]$c.ProcessId) } }
-    }
-    for ($i = $ids.Count - 1; $i -ge 1; $i--) { try { Stop-Process -Id $ids[$i] -Force -ErrorAction Stop } catch { } }
-    Stop-Process -Id $RootId -Force -ErrorAction Stop   # the caller reports whether the widget itself stopped
-}
 
 # ------------------------------------------------------------------ 5
 Write-Step 5 'Starting the Antigravity widget'
@@ -301,6 +370,7 @@ if ($old.Count -gt 0) { Start-Sleep -Milliseconds 800 }
 if ($NoLaunch) {
     Write-Note 'Skipped launch (-NoLaunch).'
 } else {
+    $script:Launched = $true
     Start-Process -FilePath $PsExe -WindowStyle Hidden -WorkingDirectory $InstallDir -ArgumentList @(
         '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $WidgetPath))
     $running = @(); $windowOk = $false
@@ -314,6 +384,8 @@ if ($NoLaunch) {
     if ($running.Count -gt 1) { Write-Note ('{0} Antigravity widget processes found; expected 1.' -f $running.Count) } else { Write-Ok ('Widget running (PID {0}), exactly 1 instance' -f $running[0].ProcessId) }
     if ($windowOk) { Write-Ok 'Window "Antigravity usage" is visible on the desktop' } else { Write-Note 'Process started, but its window could not be confirmed (no interactive desktop?).' }
 }
+# The new version started: the kept copies of the previous one go.
+if ($null -ne $script:Kept) { Remove-PreviousInstall $InstallDir $Package; $script:Kept = $null }
 
 # Data status from the installed collector (may use the 60-second cache; never prints secrets).
 $psi = New-Object System.Diagnostics.ProcessStartInfo

@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Added (Windows):** installer rollback. An update keeps the installed version until the new widget has started; if the update fails part-way, or the new widget does not stay running, the installer puts the previous version back and restarts it.
+
 **Added (repo):** `tools/privacy-check.sh`, run by `tools/verify.ps1`, fails when a tracked file holds a token, a Windows user folder or (with `AIW_PRIVATE_WORDS` set) a private machine or repo name.
 
 ## 1.7.0 (2026-11-26)

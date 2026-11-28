@@ -68,7 +68,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\codex-usage-widget\install
 powershell -NoProfile -ExecutionPolicy Bypass -File .\antigravity-usage-widget\install.ps1
 ```
 
-Each installer copies the widget to `%LOCALAPPDATA%\ClaudeUsageWidget` (or `CodexUsageWidget`, `AntigravityUsageWidget`). It adds a Startup shortcut, a Start menu entry and a per-user watchdog task (every 5 minutes it restarts the widget if it stopped or hung, but never after *Exit* or with *Start with Windows* off), starts the widget, and checks that live data arrives. Running it again updates the widget in place and keeps your settings. `-ExecutionPolicy Bypass` applies to that one command only; it changes no system setting.
+Each installer copies the widget to `%LOCALAPPDATA%\ClaudeUsageWidget` (or `CodexUsageWidget`, `AntigravityUsageWidget`). It adds a Startup shortcut, a Start menu entry and a per-user watchdog task (every 5 minutes it restarts the widget if it stopped or hung, but never after *Exit* or with *Start with Windows* off), starts the widget, and checks that live data arrives. Running it again updates the widget in place and keeps your settings. An update keeps the installed version until the new one has started: if the update fails part-way, or the new widget does not stay running, the previous version is put back and restarted. `-ExecutionPolicy Bypass` applies to that one command only; it changes no system setting.
 
 ## Uninstall
 
