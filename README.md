@@ -1,14 +1,14 @@
 # AI usage taskbar widgets
 
-[![Tests](https://img.shields.io/github/actions/workflow/status/Solarity-AI/ai-usage-taskbar-widgets/ci.yml?branch=main&label=tests)](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/Solarity-AI/ai-usage-taskbar-widgets?label=release)](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/releases/latest)
-[![Website](https://img.shields.io/website?url=https%3A%2F%2Fsolarity-ai.github.io%2Fai-usage-taskbar-widgets%2F&label=website)](https://solarity-ai.github.io/ai-usage-taskbar-widgets/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Solarity-AI/ai-weekly-usage-widgets/ci.yml?branch=main&label=tests)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Solarity-AI/ai-weekly-usage-widgets?label=release)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fsolarity-ai.github.io%2Fai-usage-taskbar-widgets%2F&label=website)](https://solarity-ai.github.io/ai-weekly-usage-widgets/)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#requirements)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-555555)](macos/README.md)
 
 See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance is used, and when it runs out at your current pace, right on the Windows taskbar. A native **macOS menu-bar app** covers Claude on a Mac. Everything runs on your own computer: no server, no telemetry, nothing to sign up for.
 
-**[Website](https://solarity-ai.github.io/ai-usage-taskbar-widgets/)** · **[Download the latest release](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/releases/latest)** · **[Mac version](macos/README.md)** · [Changelog](CHANGELOG.md)
+**[Website](https://solarity-ai.github.io/ai-weekly-usage-widgets/)** · **[Download the latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)** · **[Mac version](macos/README.md)** · [Changelog](CHANGELOG.md)
 
 <p>
   <img src="docs/images/claude-card.png" width="330" alt="Claude usage card: 55% left this week, pace box saying On pace and when it would run out, weekly and 5-hour limit bars">
@@ -21,7 +21,7 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 ## Quick start
 
-- **Windows:** download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip), unzip it, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd** and/or **Install Antigravity widget.cmd**. Details in [Install](#install).
+- **Windows:** download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip), unzip it, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd** and/or **Install Antigravity widget.cmd**. Details in [Install](#install).
 - **macOS 13+:** clone this repo and run `./macos/install.sh` in Terminal. Details in [macos/README.md](macos/README.md#install).
 
 ## What you get
@@ -51,7 +51,7 @@ Install any of the widgets; they are independent.
 
 ## Install
 
-1. Download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip) from the [latest release](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/releases/latest), or `claude-usage-widget.zip` or `codex-usage-widget.zip` for just one widget. Unzip it anywhere. To check the download, compare `Get-FileHash` with the release's `SHA256SUMS.txt`.
+1. Download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip) from the [latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest), or `claude-usage-widget.zip` or `codex-usage-widget.zip` for just one widget. Unzip it anywhere. To check the download, compare `Get-FileHash` with the release's `SHA256SUMS.txt`.
 2. In the unzipped folder, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd** and/or **Install Antigravity widget.cmd**. If Windows asks whether to run a file from the internet, choose **Run** (or **More info → Run anyway**).
 
 Prefer a terminal? Open the unzipped folder in one: on Windows 11, right-click an empty spot and choose **Open in Terminal**; on Windows 10, hold **Shift**, right-click an empty spot and choose **Open PowerShell window here**. Then run the installer for each widget you want:

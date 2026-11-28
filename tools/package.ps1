@@ -51,7 +51,7 @@ $launchers = @{ 'claude-usage-widget' = 'Install Claude widget.cmd'; 'codex-usag
 foreach ($l in $launchers.Values) { if (-not (Test-Path -LiteralPath (Join-Path $root $l))) { throw "Missing $l" } }
 
 function ConvertTo-ZipReadme([string]$Text, [string]$Version) {
-    $repo = 'Solarity-AI/ai-usage-taskbar-widgets'
+    $repo = 'Solarity-AI/ai-weekly-usage-widgets'
     $isLocal = { param($u) $u -and $u -notmatch '^(?:[a-z][a-z0-9+.-]*:|#|/)' }
     $Text = [regex]::Replace($Text, '(src|href)="([^"]+)"', { param($m) if (& $isLocal $m.Groups[2].Value) { '{0}="https://raw.githubusercontent.com/{1}/v{2}/{3}"' -f $m.Groups[1].Value, $repo, $Version, $m.Groups[2].Value } else { $m.Value } })
     $Text = [regex]::Replace($Text, '\]\(([^)\s]+)\)', { param($m)
