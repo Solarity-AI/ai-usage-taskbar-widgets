@@ -1,0 +1,13 @@
+.aiusage-pill {
+  margin: 0 2px;
+}
+
+.aiusage-card-item {
+  padding: 4px 6px;
+  spacing: 0;
+}
+
+.aiusage-card-item:hover,
+.aiusage-card-item:active {
+  background-color: transparent;
+}

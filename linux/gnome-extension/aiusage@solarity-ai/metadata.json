@@ -1,0 +1,9 @@
+{
+  "uuid": "aiusage@solarity-ai",
+  "name": "AI Usage",
+  "description": "A small top-bar pill with the share of your weekly Claude, Codex and Antigravity allowance used. Click it for the pace this week and this 5-hour session, every limit with its reset time, and alerts at 75% and 90% used. Reads only this computer's own sign-ins and session files.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "url": "https://github.com/Solarity-AI/ai-weekly-usage-widgets",
+  "version": 1,
+  "version-name": "1.7.0"
+}
