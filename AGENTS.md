@@ -1,7 +1,7 @@
 # Rules for AI agents
 
 Verify: `powershell -NoProfile -ExecutionPolicy Bypass -File tools/verify.ps1` (what CI runs: `tests/run-tests.ps1`,
-then the PSScriptAnalyzer gate `tools/lint.ps1`; prints 1 final PASS or FAIL line). It takes 4 to 6 minutes: give
+then the PSScriptAnalyzer gate `tools/lint.ps1`, then `sh tools/privacy-check.sh` (no tokens or user folders in tracked files; set `AIW_PRIVATE_WORDS="a|b"` to also scan for private names); prints 1 final PASS or FAIL line). It takes 4 to 6 minutes: give
 the shell call a 10-minute timeout or run it in the background.
 
 AI usage taskbar widgets: Windows taskbar pills that show Claude, Codex and Antigravity plan usage (PowerShell 5.1 + WPF), plus a
