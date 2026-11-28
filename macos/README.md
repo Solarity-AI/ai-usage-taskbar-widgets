@@ -21,7 +21,7 @@ Codex is Windows-only for now.
 Run these in Terminal (`git` comes with the Command Line Tools):
 
 ```bash
-git clone https://github.com/Solarity-AI/ai-usage-taskbar-widgets.git
+git clone https://github.com/Solarity-AI/ai-weekly-usage-widgets.git
 ```
 
 ```bash

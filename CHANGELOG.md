@@ -24,109 +24,109 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## 1.5.3 (2026-11-20)
 
-A deep QA pass ([#88](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/88)) fixed 23 bugs.
+A deep QA pass ([#88](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/88)) fixed 23 bugs.
 
-**Fixed:** after the PC clock jumped back, the collector waited out the jump before refreshing again, and the history and the week's chart stopped growing ([#90](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/90), [#91](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/91)).
+**Fixed:** after the PC clock jumped back, the collector waited out the jump before refreshing again, and the history and the week's chart stopped growing ([#90](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/90), [#91](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/91)).
 
-**Fixed:** *Uninstall* left the collector running, which then created the widget's folder again ([#92](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/92)).
+**Fixed:** *Uninstall* left the collector running, which then created the widget's folder again ([#92](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/92)).
 
-**Fixed (Codex):** with `auth.json` missing, unreadable or empty, the widget kept fresh readings from the Codex CLI instead of discarding them, and an empty `auth.json` gives a clear error ([#93](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/93), [#94](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/94)); a quoted or invalid `CODEX_HOME` now says the folder is missing ([#107](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/107)).
+**Fixed (Codex):** with `auth.json` missing, unreadable or empty, the widget kept fresh readings from the Codex CLI instead of discarding them, and an empty `auth.json` gives a clear error ([#93](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/93), [#94](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/94)); a quoted or invalid `CODEX_HOME` now says the folder is missing ([#107](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/107)).
 
-**Fixed:** the *Alerts* menu header and the test alert name thresholds by share used, like the alerts themselves ([#96](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/96)).
+**Fixed:** the *Alerts* menu header and the test alert name thresholds by share used, like the alerts themselves ([#96](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/96)).
 
-**Fixed:** "refreshing…" no longer shows on automatic refreshes after a manual one timed out ([#104](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/104)); collector warnings with non-ASCII text are no longer garbled in `widget.log` ([#105](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/105)); one out-of-range limit no longer hides the whole reading ([#106](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/106)).
+**Fixed:** "refreshing…" no longer shows on automatic refreshes after a manual one timed out ([#104](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/104)); collector warnings with non-ASCII text are no longer garbled in `widget.log` ([#105](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/105)); one out-of-range limit no longer hides the whole reading ([#106](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/106)).
 
-**Fixed (macOS):** a long `Retry-After` from the usage service stopped refreshes for hours; the wait is now capped at 30 minutes ([#99](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/99)). The app started at login reads the same `CLAUDE_CONFIG_DIR` account as the installer ([#100](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/100)), and running `./macos/install.sh` again keeps *Start at login* off when you turned it off ([#111](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/111)).
+**Fixed (macOS):** a long `Retry-After` from the usage service stopped refreshes for hours; the wait is now capped at 30 minutes ([#99](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/99)). The app started at login reads the same `CLAUDE_CONFIG_DIR` account as the installer ([#100](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/100)), and running `./macos/install.sh` again keeps *Start at login* off when you turned it off ([#111](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/111)).
 
-**Docs and website:** the README in the release zip has working images and links ([#97](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/97)); the README lists every menu item ([#102](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/102)); the website's light-theme links pass contrast, it says the token (not "nothing") is never logged, and its menu image has the right size ([#98](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/98), [#101](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/101), [#103](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/103)).
+**Docs and website:** the README in the release zip has working images and links ([#97](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/97)); the README lists every menu item ([#102](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/102)); the website's light-theme links pass contrast, it says the token (not "nothing") is never logged, and its menu image has the right size ([#98](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/98), [#101](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/101), [#103](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/103)).
 
-**Develop:** `macos/test.sh` fails when a self-test fails ([#89](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/89)) and its redirect test can fail ([#110](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/110)); the Codex tests no longer start an installed Codex CLI ([#95](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/95)); the sync check catches letter-case drift ([#108](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/108)); the link checks cover links with `#` or `?` ([#109](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/109)).
+**Develop:** `macos/test.sh` fails when a self-test fails ([#89](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/89)) and its redirect test can fail ([#110](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/110)); the Codex tests no longer start an installed Codex CLI ([#95](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/95)); the sync check catches letter-case drift ([#108](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/108)); the link checks cover links with `#` or `?` ([#109](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/109)).
 
 ## 1.5.2 (2026-11-18)
 
-**Fixed:** clicking the taskbar no longer hides the Windows pills for up to 1.5 s. Windows raises the taskbar a moment after the click, so the pills now check again for 600 ms and move back on top only when a taskbar covers them; menus and pop-ups over a pill keep their place ([#82](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/82)).
+**Fixed:** clicking the taskbar no longer hides the Windows pills for up to 1.5 s. Windows raises the taskbar a moment after the click, so the pills now check again for 600 ms and move back on top only when a taskbar covers them; menus and pop-ups over a pill keep their place ([#82](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/82)).
 
 ## 1.5.1 (2026-11-18)
 
-**Fixed:** sign-in errors told you to run `claude` in a terminal, which people who use only the desktop app can't do. They now say to right-click the widget and choose *Sign in again*, with the terminal as the fallback ([#71](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/71)).
+**Fixed:** sign-in errors told you to run `claude` in a terminal, which people who use only the desktop app can't do. They now say to right-click the widget and choose *Sign in again*, with the terminal as the fallback ([#71](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/71)).
 
-**Fixed:** settings, history, cache and state files are now written to disk before they replace the old ones, so a power cut can't leave an empty file. A settings or history file that can't be read is kept as `<name>.corrupt` instead of being overwritten ([#75](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/75)).
+**Fixed:** settings, history, cache and state files are now written to disk before they replace the old ones, so a power cut can't leave an empty file. A settings or history file that can't be read is kept as `<name>.corrupt` instead of being overwritten ([#75](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/75)).
 
-**Changed:** when the collector can't save its cache or state, the widget's log now says so ([#74](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/74)).
+**Changed:** when the collector can't save its cache or state, the widget's log now says so ([#74](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/74)).
 
-**Develop:** `tests\run-tests.ps1 -Suite Claude|Codex` runs one suite ([#72](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/72)); the tests no longer use a Claude Code installed on the PC ([#70](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/70)) and 2 more of them run the real code ([#73](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/73)); CI runs PSScriptAnalyzer through `tools\lint.ps1` ([#76](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/76)).
+**Develop:** `tests\run-tests.ps1 -Suite Claude|Codex` runs one suite ([#72](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/72)); the tests no longer use a Claude Code installed on the PC ([#70](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/70)) and 2 more of them run the real code ([#73](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/73)); CI runs PSScriptAnalyzer through `tools\lint.ps1` ([#76](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/76)).
 
 The Mac app is unchanged apart from the version number.
 
 ## 1.5.0 (2026-11-18)
 
-**New:** the hover card has a second pace box, *Pace this 5-hour session*, under *Pace this week*. Like the weekly box, it says *On pace*, *Cutting close*, *Too fast* or *Limit reached* and when the 5-hour session runs out at your current pace. The Mac menu shows the same row ([#67](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/67)).
+**New:** the hover card has a second pace box, *Pace this 5-hour session*, under *Pace this week*. Like the weekly box, it says *On pace*, *Cutting close*, *Too fast* or *Limit reached* and when the 5-hour session runs out at your current pace. The Mac menu shows the same row ([#67](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/67)).
 
 ## 1.4.3 (2026-11-18)
 
-**Fixed (macOS):** `./macos/install.sh` stopped with "version…: unbound variable" in a normal Terminal window, so the Mac app could not be installed from one ([#65](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/65)).
+**Fixed (macOS):** `./macos/install.sh` stopped with "version…: unbound variable" in a normal Terminal window, so the Mac app could not be installed from one ([#65](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/65)).
 
-**Fixed (macOS):** a usage reply with an out-of-range number, such as a reset date thousands of years away or a share of 1e30, stopped the menu-bar app. Such dates are now skipped, and such numbers show a dash and send no alert ([#61](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/61)).
+**Fixed (macOS):** a usage reply with an out-of-range number, such as a reset date thousands of years away or a share of 1e30, stopped the menu-bar app. Such dates are now skipped, and such numbers show a dash and send no alert ([#61](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/61)).
 
-**Fixed (macOS):** the app called itself version 1.0.0. It now has the same version as the Windows widgets, and the tests check that they stay the same ([#62](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/62)).
+**Fixed (macOS):** the app called itself version 1.0.0. It now has the same version as the Windows widgets, and the tests check that they stay the same ([#62](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/62)).
 
-**Changed:** pull requests that change the Mac app now build and test it on a macOS runner ([#57](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/57)), and its weekly alert rule has its own tests ([#64](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/64)). The Mac guide has full install and update steps ([#60](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/60)). The website and the README point Mac users to it ([#58](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/58)), say "used" like the widgets ([#59](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/59)) and list the Mac develop commands ([#63](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/63)).
+**Changed:** pull requests that change the Mac app now build and test it on a macOS runner ([#57](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/57)), and its weekly alert rule has its own tests ([#64](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/64)). The Mac guide has full install and update steps ([#60](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/60)). The website and the README point Mac users to it ([#58](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/58)), say "used" like the widgets ([#59](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/59)) and list the Mac develop commands ([#63](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/63)).
 
 The Windows widgets are unchanged apart from the version number.
 
 ## 1.4.2 (2026-11-18)
 
-**Fixed:** the pace lines on the card and the installer's check still said "% left"; they now say "% used" like the rest of the widget ([#54](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/54)).
+**Fixed:** the pace lines on the card and the installer's check still said "% left"; they now say "% used" like the rest of the widget ([#54](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/54)).
 
 ## 1.4.1 (2026-11-18)
 
-**Fixed:** on a PC with only the Claude desktop app, the Claude widget showed *sign in needed* every night and *Sign in again* said the command-line tool was not found. It now uses the Claude Code that the desktop app ships with, both to renew the sign-in and for *Sign in again* ([#52](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/52)).
+**Fixed:** on a PC with only the Claude desktop app, the Claude widget showed *sign in needed* every night and *Sign in again* said the command-line tool was not found. It now uses the Claude Code that the desktop app ships with, both to renew the sign-in and for *Sign in again* ([#52](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/52)).
 
 ## 1.4.0 (2026-11-17)
 
-**Changed:** the pill, the card's big number and the alerts show the share **used**, not the share left: `31%` used instead of `69%` left. Alert thresholds are the same points, now named 50%, 75%, 90% and 95% used ([#48](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/48)).
+**Changed:** the pill, the card's big number and the alerts show the share **used**, not the share left: `31%` used instead of `69%` left. Alert thresholds are the same points, now named 50%, 75%, 90% and 95% used ([#48](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/48)).
 
-**Changed:** the pill now names the limit it shows: `weekly 4d 11h` or `5-hour 1h 23m` instead of `4d 11h` or `session 1h 23m` ([#42](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/42)).
+**Changed:** the pill now names the limit it shows: `weekly 4d 11h` or `5-hour 1h 23m` instead of `4d 11h` or `session 1h 23m` ([#42](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/42)).
 
 ## 1.3.1 (2026-11-16)
 
 Fixes from a QA bug hunt.
 
-**Fixed:** a damaged `alerts.json` stopped the widget from starting. Bad entries are now skipped ([#29](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/29)).
+**Fixed:** a damaged `alerts.json` stopped the widget from starting. Bad entries are now skipped ([#29](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/29)).
 
-**Fixed:** a reinstall turned *Start with Windows* back on after you had turned it off in the widget. A reinstall now keeps your choice; a first install still turns it on ([#30](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/30)).
+**Fixed:** a reinstall turned *Start with Windows* back on after you had turned it off in the widget. A reinstall now keeps your choice; a first install still turns it on ([#30](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/30)).
 
-**Fixed:** on battery power, the uninstaller's run outside an app sandbox never started and gave up after 90 seconds ([#31](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/31)).
+**Fixed:** on battery power, the uninstaller's run outside an app sandbox never started and gave up after 90 seconds ([#31](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/31)).
 
-**Fixed:** a pill could sit partly or fully off screen after a monitor or resolution change. It is now kept inside its monitor ([#32](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/32)).
+**Fixed:** a pill could sit partly or fully off screen after a monitor or resolution change. It is now kept inside its monitor ([#32](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/32)).
 
-**Fixed:** a `CLAUDE_CONFIG_DIR` with characters Windows does not allow in a path made the collector fail without a readable error. It now reports the folder as missing ([#33](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/33)).
+**Fixed:** a `CLAUDE_CONFIG_DIR` with characters Windows does not allow in a path made the collector fail without a readable error. It now reports the folder as missing ([#33](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/33)).
 
-**Fixed:** with no network, every refresh waited for the official CLI, which cannot reach the service either. Offline is now detected at once and the last reading is shown ([#34](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/34)).
+**Fixed:** with no network, every refresh waited for the official CLI, which cannot reach the service either. Offline is now detected at once and the last reading is shown ([#34](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/34)).
 
-**Fixed:** when a refresh failed or the CLI timed out, its child processes could keep running. The collectors, the widget and the watchdog now stop the whole process tree ([#35](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/35)).
+**Fixed:** when a refresh failed or the CLI timed out, its child processes could keep running. The collectors, the widget and the watchdog now stop the whole process tree ([#35](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/35)).
 
-**Fixed:** the same alert could show twice when the reported reset time moved across the half hour. Readings up to 30 minutes apart now count as the same window; your saved alerts stay valid ([#36](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/36)).
+**Fixed:** the same alert could show twice when the reported reset time moved across the half hour. Readings up to 30 minutes apart now count as the same window; your saved alerts stay valid ([#36](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/36)).
 
-**Fixed:** if Windows took the mouse away during a drag (for example with Alt+Tab or a lock), the pill kept following the pointer. The drag now ends there and the position is saved ([#37](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/37)).
+**Fixed:** if Windows took the mouse away during a drag (for example with Alt+Tab or a lock), the pill kept following the pointer. The drag now ends there and the position is saved ([#37](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/37)).
 
-**Fixed:** when Windows could not list processes, the watchdog started a second widget. It now skips that check ([#38](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/38)).
+**Fixed:** when Windows could not list processes, the watchdog started a second widget. It now skips that check ([#38](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/38)).
 
-**Fixed:** the collector reported `limit_reached` only for the weekly limit, not for a used-up 5-hour session ([#39](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/39)).
+**Fixed:** the collector reported `limit_reached` only for the weekly limit, not for a used-up 5-hour session ([#39](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/39)).
 
-**Docs:** the installer and uninstaller help and the README now list everything they create and remove, including the watchdog, with correct example paths ([#40](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/40)).
+**Docs:** the installer and uninstaller help and the README now list everything they create and remove, including the watchdog, with correct example paths ([#40](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/40)).
 
 ## 1.3.0 (2026-11-16)
 
-**Tighter limit first:** the pill and the card's headline now show whichever limit runs out first, the weekly one or the 5-hour session ([#22](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/22)).
+**Tighter limit first:** the pill and the card's headline now show whichever limit runs out first, the weekly one or the 5-hour session ([#22](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/22)).
 
-**Narrower pill:** the product name now sits beside the percentage, and the second line shows only the reset time or status. The Claude pill is 132 instead of 155 pixels wide, the Codex pill 126 instead of 135 ([#25](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/25)).
+**Narrower pill:** the product name now sits beside the percentage, and the second line shows only the reset time or status. The Claude pill is 132 instead of 155 pixels wide, the Codex pill 126 instead of 135 ([#25](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/25)).
 
-**Fixed:** both pills sometimes vanished and came back ([#24](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/24)). Start, Search, Task View and Alt+Tab no longer count as a full-screen app; the pills hide only after a full-screen app stays in front for 2 checks in a row, and they come back on top as soon as another window takes focus.
+**Fixed:** both pills sometimes vanished and came back ([#24](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/24)). Start, Search, Task View and Alt+Tab no longer count as a full-screen app; the pills hide only after a full-screen app stays in front for 2 checks in a row, and they come back on top as soon as another window takes focus.
 
 ## 1.2.0 (2026-11-16)
 
-**Fixed:** a widget that Windows closed (for example as "not responding" after the PC woke from sleep) stayed gone until the next sign-in ([#23](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/issues/23)). The installer now adds a per-user watchdog task that, every 5 minutes, starts the widget if it is not running and replaces one whose window stopped updating. It never restarts a widget you closed with *Exit*, with *Start with Windows* off, or after uninstalling. Run the installer again to get it.
+**Fixed:** a widget that Windows closed (for example as "not responding" after the PC woke from sleep) stayed gone until the next sign-in ([#23](https://github.com/Solarity-AI/ai-weekly-usage-widgets/issues/23)). The installer now adds a per-user watchdog task that, every 5 minutes, starts the widget if it is not running and replaces one whose window stopped updating. It never restarts a widget you closed with *Exit*, with *Start with Windows* off, or after uninstalling. Run the installer again to get it.
 
 **Also fixed:** when the collector timed out, only the collector was stopped; the official CLI it started kept running. Now its whole process tree is stopped, and a child that holds the collector's output open no longer blocks every later refresh.
 

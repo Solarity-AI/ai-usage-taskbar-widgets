@@ -4,7 +4,7 @@ The widgets read your Claude Code and Codex sign-in on your own PC and send it o
 
 ## Reporting a vulnerability
 
-- Use **[Report a vulnerability](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/security/advisories/new)** (GitHub private vulnerability reporting). Please don't open a public issue for security problems.
+- Use **[Report a vulnerability](https://github.com/Solarity-AI/ai-weekly-usage-widgets/security/advisories/new)** (GitHub private vulnerability reporting). Please don't open a public issue for security problems.
 - Include the widget (Claude, Codex or Antigravity), its version (right-click the pill → *About*), your Windows version and the steps to reproduce.
 - Never include a real token, `.credentials.json` or `auth.json` contents. Describe what was exposed and where instead.
 
@@ -12,4 +12,4 @@ We aim to reply within 7 days and to publish a fixed release as soon as one is r
 
 ## Supported versions
 
-Only the [latest release](https://github.com/Solarity-AI/ai-usage-taskbar-widgets/releases/latest) gets security fixes.
+Only the [latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest) gets security fixes.
