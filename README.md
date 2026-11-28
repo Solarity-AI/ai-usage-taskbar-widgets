@@ -95,7 +95,7 @@ Each widget runs a small collector script in a hidden PowerShell process every 1
 - The widget never signs in, refreshes or edits your credential files itself; renewal and sign-in go through the official CLIs.
 - Rate limits and server errors back off automatically (from 2 minutes up to 30); the last reading is shown, marked as not up to date.
 - Local files live in `%LOCALAPPDATA%\<widget>`:
-  - `settings.json`
+  - `settings.json` (the menu's choices; a hand edit applies at the next refresh, and an edit that can't be read keeps the last good settings and says so in the card)
   - `history.json` (15 days of % used and reset times, which drive the pace forecast)
   - `alerts.json`
   - `widget.log`
@@ -124,6 +124,8 @@ The three widgets share one codebase. `claude-usage-widget\` is the source. In `
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\verify.ps1` | What CI runs: `tests\run-tests.ps1`, then `tools\lint.ps1` (lint is skipped with a warning when PSScriptAnalyzer is missing locally) |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1` | The tests alone: `sync.ps1 -Check`, the version and packaging check, then the 3 test suites (simulated: fake sign-ins, CLIs and a fake local Antigravity server, no network) |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tests\run-tests.ps1 -Suite Claude` | The same shared checks, then only the Claude suite (`-Suite Codex` or `-Suite Antigravity` for the others) |
+| `powershell -NoProfile -STA -ExecutionPolicy Bypass -File claude-usage-widget\claude-usage-widget.ps1 --render <folder>` | PNG renders of the pill (100%, 150%, 200%) and the card (125%) for fixture readings in both themes, plus `render.txt`; draws nothing on screen and writes nothing to the widget's folder |
+| `powershell -NoProfile -STA -ExecutionPolicy Bypass -File claude-usage-widget\claude-usage-widget.ps1 --probe [<file.json>]` | Runs the collector once with `-Diagnostics` and reports the settings file, exit code, time, reading and `diag:`/`warn:` lines as JSON (stdout without a file); exit 0 for a fresh reading, 5 otherwise |
 | `powershell -NoProfile -ExecutionPolicy Bypass -File tools\lint.ps1` | PSScriptAnalyzer with `PSScriptAnalyzerSettings.psd1` (CI runs it too); needs `Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser` once |
 
 Edit the Claude files, run `tools\sync.ps1`, then `tools\verify.ps1`. Exit an installed widget (right-click › Exit) before running tests from a checkout. Scripts must stay compatible with Windows PowerShell 5.1 and saved as UTF-8 with BOM.

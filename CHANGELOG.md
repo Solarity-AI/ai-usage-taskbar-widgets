@@ -4,6 +4,10 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Added (Windows):** `settings.json` reloads live. A hand edit applies at the next refresh (refresh interval, compact pill, every taskbar, position); an edit that can't be read keeps the last good settings and says why in the card until it is fixed.
+
+**Added (Windows):** `--render <folder>` writes PNG renders of the pill and card for fixture readings in both themes, and `--probe [<file.json>]` runs the collector once and reports its diagnostics as JSON.
+
 **Added (Windows):** installer rollback. An update keeps the installed version until the new widget has started; if the update fails part-way, or the new widget does not stay running, the installer puts the previous version back and restarts it.
 
 **Added (repo):** `tools/privacy-check.sh`, run by `tools/verify.ps1`, fails when a tracked file holds a token, a Windows user folder or (with `AIW_PRIVATE_WORDS` set) a private machine or repo name.
