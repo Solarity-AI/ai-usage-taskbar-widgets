@@ -1,12 +1,12 @@
 name: CI
 
 # Windows widgets: generated files, links, packaging and both test suites. The macOS app has its own
-# workflow (macos.yml), so changes only under macos/ skip this one.
+# workflow (macos.yml) and so does the GNOME extension (linux.yml), so changes only under macos/ or linux/ skip this one.
 # Org rules: pull requests and manual runs only (no push, no schedule). Hosted runner on purpose: this repo is public,
 # the org's self-hosted runners do not take public-repo jobs, and fork pull requests must not run on owner machines.
 on:
   pull_request:
-    paths-ignore: ['macos/**']
+    paths-ignore: ['macos/**', 'linux/**']
   workflow_dispatch:
 
 permissions:

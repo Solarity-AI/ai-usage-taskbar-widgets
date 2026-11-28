@@ -1,0 +1,25 @@
+name: GNOME extension
+
+# Runs linux/tests/run-docker.sh: the GNOME top-bar extension's checks on Debian trixie (GNOME 45+, libsoup 3)
+# and Ubuntu 22.04 (GNOME 42, libsoup 2.4), plus the installer test. No sign-in and no network beyond the images.
+on:
+  pull_request:
+    paths: ['linux/**', '.github/workflows/linux.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gnome:
+    name: GNOME extension
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Extension checks in Docker
+        run: sh linux/tests/run-docker.sh
