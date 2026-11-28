@@ -220,6 +220,24 @@ $bytes = [Text.Encoding]::UTF8.GetBytes("INSTALLER-EXIT:0`r`n"); $fsHold.Write($
 $rsText = Read-SharedText $openLog
 $fsHold.Dispose(); Remove-Item -LiteralPath $openLog -Force
 Check 'installer reads its log while the transcript holds it open' ($rsText -match 'INSTALLER-EXIT:0') $rsText
+# Installer rollback: the functions run in a scratch folder (the installer itself is never run).
+$iAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Backup-PreviousInstall', 'Restore-PreviousInstall', 'Remove-PreviousInstall' }, $true) | ForEach-Object { . ([scriptblock]::Create($_.Extent.Text)) }
+$rbDir = Join-Path $Root 'rollback'; [void](New-Item -ItemType Directory -Path $rbDir -Force)
+$rbFiles = @('a.ps1', 'b.ps1', 'new.ps1')
+[IO.File]::WriteAllText((Join-Path $rbDir 'a.ps1'), 'old a'); [IO.File]::WriteAllText((Join-Path $rbDir 'b.ps1'), 'old b'); [IO.File]::WriteAllText((Join-Path $rbDir 'b.ps1.old'), 'stale')
+$rbKept = @(Backup-PreviousInstall $rbDir $rbFiles)
+Check 'rollback: the installed files are kept as .old (a stale .old replaced), a file not installed yet is not' ($rbKept.Count -eq 2 -and $rbKept -contains 'a.ps1' -and [IO.File]::ReadAllText((Join-Path $rbDir 'b.ps1.old')) -eq 'old b' -and -not (Test-Path -LiteralPath (Join-Path $rbDir 'new.ps1.old'))) ($rbKept -join ',')
+foreach ($f in $rbFiles) { [IO.File]::WriteAllText((Join-Path $rbDir $f), "new $f") }
+$rbOk = Restore-PreviousInstall $rbDir $rbFiles $rbKept
+Check 'rollback: a failed update puts the previous files back and removes the file it added' ($rbOk -and [IO.File]::ReadAllText((Join-Path $rbDir 'a.ps1')) -eq 'old a' -and [IO.File]::ReadAllText((Join-Path $rbDir 'b.ps1')) -eq 'old b' -and -not (Test-Path -LiteralPath (Join-Path $rbDir 'new.ps1')) -and @(Get-ChildItem -LiteralPath $rbDir -Filter '*.old').Count -eq 0) ((Get-ChildItem -LiteralPath $rbDir).Name -join ',')
+$rbKept = @(Backup-PreviousInstall $rbDir $rbFiles)
+foreach ($f in $rbFiles) { [IO.File]::WriteAllText((Join-Path $rbDir $f), "new $f") }
+Remove-PreviousInstall $rbDir $rbFiles
+Check 'rollback: an update that started keeps the new files and removes every .old' ([IO.File]::ReadAllText((Join-Path $rbDir 'a.ps1')) -eq 'new a.ps1' -and (Test-Path -LiteralPath (Join-Path $rbDir 'new.ps1')) -and @(Get-ChildItem -LiteralPath $rbDir -Filter '*.old').Count -eq 0) ''
+$rbFirst = Join-Path $Root 'rollback-first'; [void](New-Item -ItemType Directory -Path $rbFirst -Force)
+Check 'rollback: a first install keeps nothing, so there is nothing to roll back to' (@(Backup-PreviousInstall $rbFirst $rbFiles).Count -eq 0) ''
+$iSrc = [IO.File]::ReadAllText((Join-Path $Dir 'install.ps1'))
+Check 'rollback (source check): kept before the copy, undone by every failure after it, dropped once the new widget runs' ($iSrc -match '(?s)Backup-PreviousInstall \$InstallDir \$Package.*foreach \(\$f in \$Package\) \{\s+\$src = Join-Path \$SourceDir \$f\s+\$dst' -and $iSrc -match "(?s)function Stop-Install \{.*?Undo-Install.*?Exit-Install 1" -and $iSrc -match 'trap \{ Stop-Install' -and $iSrc -match "(?s)did not stay running.*Remove-PreviousInstall \`$InstallDir \`$Package" -and $iSrc.Contains("'Your previous version was put back and restarted.'")) ''
 # The shared top strip (shared\WidgetStrip.cs): embedded verbatim, compiles, 40 DIP at the top of the primary monitor
 Check 'Pill fits the 50px top strip @125% (<=48px)' ((Get-PillFitHeight 50 1.25) * 1.25 -le 48 -and (Get-PillFitHeight 50 1.25) -ge 24) (Get-PillFitHeight 50 1.25)
 $stripCs = [IO.File]::ReadAllText((Join-Path (Split-Path $Dir) 'shared\WidgetStrip.cs')).Replace("`r`n", "`n").TrimEnd("`n")
