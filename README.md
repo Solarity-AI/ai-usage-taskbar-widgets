@@ -5,10 +5,11 @@
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fsolarity-ai.github.io%2Fai-usage-taskbar-widgets%2F&label=website)](https://solarity-ai.github.io/ai-weekly-usage-widgets/)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](#requirements)
 [![macOS 13+](https://img.shields.io/badge/macOS-13%2B-555555)](macos/README.md)
+[![GNOME 42-49](https://img.shields.io/badge/GNOME-42--49-4A86CF)](#gnome-top-bar-linux)
 
-See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance is used, and when it runs out at your current pace, right on the Windows taskbar. A native **macOS menu-bar app** covers Claude on a Mac. Everything runs on your own computer: no server, no telemetry, nothing to sign up for.
+See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance is used, and when it runs out at your current pace, right on the Windows taskbar. A native **macOS menu-bar app** covers Claude on a Mac, and a **GNOME top-bar extension** covers all 3 on Linux. Everything runs on your own computer: no server, no telemetry, nothing to sign up for.
 
-**[Website](https://solarity-ai.github.io/ai-weekly-usage-widgets/)** · **[Download the latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)** · **[Mac version](macos/README.md)** · [Changelog](CHANGELOG.md)
+**[Website](https://solarity-ai.github.io/ai-weekly-usage-widgets/)** · **[Download the latest release](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)** · **[Mac version](macos/README.md)** · **[Linux (GNOME)](#gnome-top-bar-linux)** · [Changelog](CHANGELOG.md)
 
 <p>
   <img src="docs/images/claude-card.png" width="330" alt="Claude usage card: 55% left this week, pace box saying On pace and when it would run out, weekly and 5-hour limit bars">
@@ -23,6 +24,7 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 - **Windows:** download [**ai-usage-taskbar-widgets.zip**](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest/download/ai-usage-taskbar-widgets.zip), unzip it, double-click **Install Claude widget.cmd**, **Install Codex widget.cmd** and/or **Install Antigravity widget.cmd**. Details in [Install](#install).
 - **macOS 13+:** clone this repo and run `./macos/install.sh` in Terminal. Details in [macos/README.md](macos/README.md#install).
+- **Linux (GNOME 42–49):** clone this repo and run `sh linux/install.sh`. Details in [GNOME top bar (Linux)](#gnome-top-bar-linux).
 
 ## What you get
 
@@ -47,7 +49,9 @@ See how much of your weekly **Claude**, **Codex** and **Antigravity** allowance 
 
 Install any of the widgets; they are independent.
 
-**On a Mac?** The Claude widget also comes as a native menu-bar app: see [macos/README.md](macos/README.md). The Codex and Antigravity widgets are Windows only.
+**On a Mac?** The Claude widget also comes as a native menu-bar app: see [macos/README.md](macos/README.md). The Codex and Antigravity widgets are not on macOS.
+
+**On Linux with GNOME?** See [GNOME top bar (Linux)](#gnome-top-bar-linux).
 
 ## Install
 
@@ -79,6 +83,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\claude-usage-widget\uninst
 ```
 
 This stops that widget and removes its watchdog task, folder, Startup shortcut and Start menu entry. Add `-KeepData` to keep settings and history. Your Claude, Codex or Antigravity sign-in is never touched.
+
+## GNOME top bar (Linux)
+
+A GNOME Shell extension (`linux/`, GNOME 42–49) puts 1 pill in the top bar with a cell per tool: the share of the weekly allowance used, red at 90%. Claude's cell is always there; the Codex and Antigravity cells appear when their folder exists in your home. Click the pill for a card with each tool's week, then open a tool's *details* for the same rows as the macOS menu: the 2 pace rows (*On pace*, *Cutting close*, *Too fast*, *No session*), a bar for every limit with its reset time, extra usage or credits, and when it was updated. The menu also has *Refresh now*, *Refresh every* (1, 2, 5 or 10 minutes), an *Alerts at 75% and 90% used* switch (GNOME notifications, also when the limit is reached or the week is on track to run out), *Open data folder* and the version.
+
+| | Linux source | Status |
+|---|---|---|
+| Claude | `~/.claude/.credentials.json` (or `CLAUDE_CONFIG_DIR`), then `api.anthropic.com/api/oauth/usage` | As on macOS; an expired sign-in is renewed by Claude Code (`claude -p "/usage"`, at most every 10 minutes) |
+| Codex | `~/.codex/auth.json` (or `CODEX_HOME`), then `chatgpt.com/backend-api/wham/usage` | Without a ChatGPT sign-in it reads the newest limits in `~/.codex/sessions/`; the Codex CLI `app-server` backup and *Sign in again* are not ported |
+| Antigravity | `~/.gemini/antigravity/daemon/hub_<port>.json`, then its language server on `127.0.0.1` | **Unconfirmed on Linux:** the path is the Windows one; if Antigravity keeps it elsewhere, its cell does not appear (unavailable) |
+
+Install from a clone (no root needed):
+
+```sh
+sh linux/install.sh
+```
+
+The installer copies the extension to `~/.local/share/gnome-shell/extensions/aiusage@solarity-ai` (a converted copy on GNOME 42–44) and enables it; on Wayland, log out and back in once. `sh linux/uninstall.sh` removes it and its settings and history in `~/.config/aiusage` (`settings.json`, `history.json`, `alerts.json`). Tokens are read per poll, sent only to the vendor's endpoint (Antigravity's only to `127.0.0.1`), and never saved, logged or passed on a command line. GNOME starts enabled extensions, so there is no *Start at login* or *Quit*; `gnome-extensions disable aiusage@solarity-ai` turns it off.
 
 ## How it works and what it reads
 
@@ -137,10 +159,12 @@ The macOS app lives in `macos/` (Swift, built with the Command Line Tools, no Xc
 | `./macos/build.sh` | Builds `macos/build/Claude Usage.app` with `swiftc` |
 | `./macos/test.sh` | Builds the app, then runs its self-tests, the version check and one-shot readings against a local mock of the usage endpoint ([details](macos/README.md#develop)) |
 
+The GNOME extension lives in `linux/` (GJS, no build step). `sh linux/tests/run-docker.sh` runs its tests in Docker on Debian trixie (GNOME 45+, libsoup 3) and Ubuntu 22.04 (GNOME 42, libsoup 2.4): the parsers, pace and alert rules, the readers against a fake home and a local mock of the 3 usage services (no network), the GNOME 42–44 conversion and the installer; PNG renders land in `linux/tests/out/`.
+
 **CI:** every pull request runs the Windows **test** check unless it changes only `macos/`. Pull requests that change `macos/` or `CHANGELOG.md` also run the **macOS app** check (`./macos/test.sh` on a macOS runner).
 
 **Releasing a version:**
-1. Raise `$script:Version` in `claude-usage-widget\claude-usage-widget.ps1` and `appVersion` in `macos/Sources/Core.swift`, and add a section for it at the top of `CHANGELOG.md`.
+1. Raise `$script:Version` in `claude-usage-widget\claude-usage-widget.ps1`, `appVersion` in `macos/Sources/Core.swift` and `version-name` in `linux/gnome-extension/aiusage@solarity-ai/metadata.json`, and add a section for it at the top of `CHANGELOG.md`.
 2. Run `tools\sync.ps1` and `tests\run-tests.ps1`, then merge.
 3. Tag the merge commit `v<version>` and push the tag.
 

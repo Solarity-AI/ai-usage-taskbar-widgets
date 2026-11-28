@@ -8,3 +8,6 @@ dist/
 
 # macOS build output
 macos/build/
+
+# GNOME extension test renders (linux/tests/run-docker.sh)
+linux/tests/out/

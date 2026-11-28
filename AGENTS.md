@@ -5,7 +5,7 @@ then the PSScriptAnalyzer gate `tools/lint.ps1`, then `sh tools/privacy-check.sh
 the shell call a 10-minute timeout or run it in the background.
 
 AI usage taskbar widgets: Windows taskbar pills that show Claude, Codex and Antigravity plan usage (PowerShell 5.1 + WPF), plus a
-macOS menu-bar app in `macos/` (Swift).
+macOS menu-bar app in `macos/` (Swift) and a GNOME top-bar extension in `linux/` (GJS).
 
 ## Commands
 
@@ -24,6 +24,8 @@ Run them from the repo root exactly as written: forward slashes work in Git Bash
 - `powershell -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1`: builds the release zips and checksums in
   `dist/` and checks the version against `CHANGELOG.md`.
 - macOS (on a Mac): `./macos/build.sh`, `./macos/test.sh` (CI: the **macOS app** workflow).
+- GNOME (needs Docker, about 3 min): `sh linux/tests/run-docker.sh` runs `linux/tests/run.js`, `legacy-test.js` and
+  `install-test.sh` on Debian trixie (libsoup 3) and Ubuntu 22.04 (libsoup 2.4); renders land in `linux/tests/out/`.
 
 ## Which check
 
@@ -52,9 +54,10 @@ with the `powershell -NoProfile -ExecutionPolicy Bypass -File` prefix above):
 - Scripts stay compatible with Windows PowerShell 5.1 and are saved as UTF-8 with BOM (`.editorconfig`,
   `.gitattributes`); `sync.ps1 -Check` fails otherwise.
 - A version bump changes `$script:Version` in `claude-usage-widget/claude-usage-widget.ps1`, `appVersion` in
-  `macos/Sources/Core.swift` and a new top section in `CHANGELOG.md` together.
+  `macos/Sources/Core.swift`, `version-name` in `linux/gnome-extension/aiusage@solarity-ai/metadata.json` (its test
+  checks it against `CHANGELOG.md`) and a new top section in `CHANGELOG.md` together.
 - Do not run the installers or uninstallers (`Install * widget.cmd`, `*/install.ps1`, `*/uninstall.ps1`,
-  `macos/install.sh`): they install into the user's session. Never paste tokens, `.credentials.json` or `auth.json`.
+  `macos/install.sh`, `linux/install.sh`, `linux/uninstall.sh`): they install into the user's session. Never paste tokens, `.credentials.json` or `auth.json`.
 
 ## Shipping
 
