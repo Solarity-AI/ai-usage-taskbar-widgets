@@ -33,7 +33,7 @@ with the `powershell -NoProfile -ExecutionPolicy Bypass -File` prefix above):
 - Any `.ps1` edit: `tools/sync.ps1 -Check` (3 s): parse errors, BOM, Codex and Antigravity copies up to date.
 - `claude-usage-widget/` or `shared/WidgetStrip.cs`: `tools/sync.ps1`, then `tests/run-tests.ps1 -Suite Claude` (4 min).
 - `codex-usage-widget/codex-usage.ps1`: `tests/run-tests.ps1 -Suite Codex` (1.5 min).
-- `antigravity-usage-widget/antigravity-usage.ps1`: `tests/run-tests.ps1 -Suite Antigravity`.
+- `antigravity-usage-widget/antigravity-usage.ps1`: `tests/run-tests.ps1 -Suite Antigravity` (40 s).
 - Before the pull request: `tools/verify.ps1` (4 to 6 min; lint alone is 0.5 to 1 min).
 
 ## Layout and rules
