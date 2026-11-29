@@ -47,7 +47,7 @@ with the `powershell -NoProfile -ExecutionPolicy Bypass -File` prefix above):
   `$products` list of `tools/sync.ps1`.
 - `shared/WidgetStrip.cs` is embedded in `claude-usage-widget.ps1` between `# >>> WidgetStrip.cs` and
   `# <<< WidgetStrip.cs` by `tools/sync.ps1`: edit the `.cs` file, never that block. It is the same file as in
-  hw-widget and machines-widget; change all copies together.
+  the other Solarity taskbar widgets; change all copies together.
 - Tests: each is `Check '<name>' (<condition>) '<detail>'`. Collector tests run `claude-usage.ps1` as a process
   against a fake sign-in folder. Widget functions are loaded by name from the widget's syntax tree: add a new
   function's name to the `$want` list in `tests/test-claude.ps1` before calling it there.
