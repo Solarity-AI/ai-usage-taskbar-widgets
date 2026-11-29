@@ -2,7 +2,7 @@
 // instead of the taskbar. Windows reserves it like a second taskbar (an AppBar), so maximized windows stop below it
 // and the taskbar, which Quick Settings lifts above every always-on-top window, can no longer cover the pills.
 //
-// The same file ships in every widget repo (hw-widget, machines-widget, ai-sync-widget, ai-usage-taskbar-widgets).
+// The same file ships in every Solarity taskbar widget; change all copies together.
 // Keep the copies identical; bump Version when you change it.
 //
 // Contract for the widgets:
