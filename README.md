@@ -1,4 +1,4 @@
-# AI usage taskbar widgets
+# AI Weekly Usage Widgets
 
 [![Tests](https://img.shields.io/github/actions/workflow/status/Solarity-AI/ai-weekly-usage-widgets/ci.yml?branch=main&label=tests)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Solarity-AI/ai-weekly-usage-widgets?label=release)](https://github.com/Solarity-AI/ai-weekly-usage-widgets/releases/latest)
