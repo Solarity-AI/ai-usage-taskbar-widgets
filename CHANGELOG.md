@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+## 1.9.0 (2026-11-28)
+
 **Changed (Windows):** the hover card covers about half the screen. It is half as wide as the work area of the monitor the pill is on (at least 600 DIP, never wider than the work area), grows up to 90% of its height, and is sized again when it moves to a monitor with another scale. From 760 DIP wide (a 1536-DIP laptop screen) it has 2 columns: the share used, status, pace boxes and the pace breakdown on the left, the limits and the chart on the right. The GNOME and macOS cards are unchanged: they do not share the Windows card's layout.
 
 **Changed (Windows):** larger type on the card (title 20 DIP, body at least 14.7 DIP, share used 56 DIP) and the 2 pace boxes, *Pace this week* and *Pace this 5-hour session*, side by side when their column is wide enough.
