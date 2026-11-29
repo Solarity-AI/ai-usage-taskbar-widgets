@@ -195,7 +195,8 @@ $ast = [System.Management.Automation.Language.Parser]::ParseFile($Widget, [ref]$
 $want = 'ConvertTo-UtcTime', 'ConvertTo-Unix', 'Get-Left', 'Format-Percent', 'Get-LevelKey', 'Format-Span', 'Get-ResetText', 'Format-LocalTime', 'Format-Rate',
     'Get-PaceInfo', 'Get-PaceView', 'Write-AtomicText', 'Get-PillFitHeight', 'New-History', 'Read-History', 'Add-HistorySample', 'ConvertTo-HistoryJson', 'Get-ClearX', 'Write-Log',
     'Format-Number', 'Format-Share', 'Test-Snoozed', 'Get-SnoozeUntil', 'Format-SnoozeEnd', 'Find-SignInCli', 'Find-BundledClaudeCli', 'Get-SameWindowSamples', 'Get-DailyBudget', 'Get-ChartGeometry', 'Get-Trend', 'Get-AlertsDue', 'ConvertTo-Settings', 'Add-WindowSample', 'Get-SpendValue', 'Format-DayTime', 'Format-ResetLine', 'Format-UsedShare', 'Get-PaceSummary', 'Get-WindowLabel', 'Invoke-Alerts', 'Get-BindingLimit',
-    'Read-JsonFile', 'Write-FlushedText', 'Save-CorruptCopy', 'Test-InBackoff', 'Test-CollectorBusy', 'Read-AlertsSent', 'Test-AlertSent', 'Get-ClampedPosition', 'Format-AlertAt', 'Get-IdleSessionSummary'
+    'Read-JsonFile', 'Write-FlushedText', 'Save-CorruptCopy', 'Test-InBackoff', 'Test-CollectorBusy', 'Read-AlertsSent', 'Test-AlertSent', 'Get-ClampedPosition', 'Format-AlertAt', 'Get-IdleSessionSummary',
+    'Format-ResetWhen', 'Get-CardLayout', 'Get-ContrastRatio', 'Get-AccentText', 'Get-LimitRowModel', 'Get-HeaderTint'
 $script:AppDir = $Root; $script:LogPath = Join-Path $Root 'widget.log'; $script:HistoryDays = 15; $script:AnchorGapPx = 8; $script:Inv = [Globalization.CultureInfo]::InvariantCulture
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $want -contains $n.Name }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
 foreach ($a2 in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -in '$script:PillXaml', '$script:CardXaml', '$script:Thresholds' }, $true)) { . ([scriptblock]::Create($a2.Extent.Text)) }
@@ -316,7 +317,59 @@ Check 'session box: "Too fast", labelled 5-hour session, run-out time, session g
 $sesSlow = Get-PaceSummary (Get-PaceInfo ([pscustomobject]@{ used = 20; window_seconds = 18000; resets_at = '2026-11-12T02:30:00Z' }) @() $nowP) $nowP
 Check 'session box: slow use -> "On pace" and still the finish time after the reset' ($sesSlow.status -eq 'On pace' -and $sesSlow.text -match "^At this rate it runs out \w{3} \d\d:\d\d, after the reset $dotc 20% used, 50% of the session gone$") $sesSlow.text
 $rl = Format-ResetLine '2026-11-15T12:00:00Z' $now
-Check 'reset line: "Resets Sun 15 Nov, HH:mm · in 3d 0h" (no break inside the span)' ($rl -match ("^Resets \w{3} \d{1,2} \w{3}, \d\d:\d\d $dotc in 3d" + [char]0x00A0 + '0h$')) $rl
+$rlDay = ([DateTime]::SpecifyKind([DateTime]'2026-11-15T12:00:00', 'Utc')).ToLocalTime().ToString('ddd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+Check 'reset line: local day name and time, "Resets Sun 12:00 · in 3d 0h" (no break inside the span)' ($rl -eq ("Resets $rlDay $dotc in 3d" + [char]0x00A0 + '0h')) $rl
+$rwFar = Format-ResetWhen '2026-11-19T12:00:00Z' $now
+Check 'reset time: day name within 6 days, day and date further out, empty if unknown' ((Format-ResetWhen '2026-11-15T12:00:00Z' $now) -eq $rlDay -and $rwFar -match '^\w{3} \d{1,2} \w{3}, \d\d:\d\d$' -and (Format-ResetWhen $null $now) -eq '') $rwFar
+
+# ---- card size rule: half the work area's width (600 DIP floor, margins kept), 90% of its height, 2 columns from 760
+$cl1 = Get-CardLayout 1536 912; $cl2 = Get-CardLayout 2560 1392; $cl3 = Get-CardLayout 1024 700; $cl4 = Get-CardLayout 560 400
+Check 'card size: laptop 1536x912 -> 768 wide, max 820 tall, 2 columns, pace boxes stacked, pace breakdown shown' ($cl1.width -eq 768 -and $cl1.max_height -eq 820 -and $cl1.columns -eq 2 -and $cl1.column_width -eq 347 -and $cl1.row_columns -eq 1 -and $cl1.pace_stacked -and $cl1.pace_details -and $cl1.chart_height -eq 130 -and $cl1.chart_min_height -eq 90) "$($cl1.width) $($cl1.max_height) $($cl1.columns) $($cl1.column_width)"
+Check 'card size: Dell 2560x1392 -> 1280 wide, max 1252 tall, 2 columns' ($cl2.width -eq 1280 -and $cl2.max_height -eq 1252 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 603 -and $cl2.chart_width -eq 603 -and -not $cl2.pace_stacked -and $cl2.pace_details -and $cl2.chart_height -eq 170) "$($cl2.width) $($cl2.max_height) $($cl2.columns) $($cl2.column_width)"
+Check 'card size: 600 DIP floor on a small screen, never wider than the work area minus margins' ($cl3.width -eq 600 -and $cl3.columns -eq 1 -and $cl3.row_columns -eq 1 -and -not $cl3.pace_details -and $cl4.width -eq 528 -and $cl4.max_height -eq 360) "$($cl3.width) $($cl4.width)"
+Check 'card size: 2 columns from 760 DIP' ((Get-CardLayout 1518 1000).columns -eq 1 -and (Get-CardLayout 1520 1000).columns -eq 2) ''
+Check 'card fit: the chart is never shorter than 90 DIP' ($srcW -match 'if \(\$h -ge \$lay\.chart_min_height\)') ''
+
+# ---- accent text: every product accent stays readable on both themes (>= 4.5:1), never pink
+$acOk = $true; $acInfo = @()
+foreach ($ac in '#D97757', '#6E7BF2', '#3FB68B') {
+    foreach ($bg in @(@('#FF2A2A40', $true), @('#FF18182A', $true), @('#FFFFFFFF', $false), @('#FFEEF1F8', $false))) {
+        $tx = Get-AccentText $ac $bg[0] $bg[1]
+        $cr = Get-ContrastRatio $tx $bg[0]
+        if ($cr -lt 4.5) { $acOk = $false }
+        $acInfo += ('{0} on {1}: {2} {3:N2}' -f $ac, $bg[0], $tx, $cr)
+    }
+}
+Check 'accent text: Claude, Codex and Antigravity accents >= 4.5:1 on dark and light cards' $acOk ($acInfo -join '; ')
+# Section headers: a clearly coloured band, its text >= 4.5:1, and a red accent's tint turned orange (never pink).
+$htOk = $true; $htInfo = @()
+foreach ($ac in '#D97757', '#6E7BF2', '#3FB68B') {
+    foreach ($bg in @(@('#FF2A2A40', $true, 0.18), @('#FFFFFFFF', $false, 0.28))) {
+        $ht = Get-HeaderTint $ac $bg[0] $bg[2]
+        $tx = Get-AccentText $ac $ht $bg[1] 4.6
+        $cr = Get-ContrastRatio $tx $ht
+        if ($cr -lt 4.5 -or $ht -eq $bg[0]) { $htOk = $false }
+        $htInfo += ('{0} on {1}: tint {2}, text {3} {4:N2}' -f $ac, $bg[0], $ht, $tx, $cr)
+    }
+}
+Check 'section headers: tinted band per accent, text >= 4.5:1 on dark and light' $htOk ($htInfo -join '; ')
+$ctl = Get-HeaderTint '#D97757' '#FFFFFFFF' 0.28
+$ctR = [Convert]::ToInt32($ctl.Substring(3, 2), 16); $ctG = [Convert]::ToInt32($ctl.Substring(5, 2), 16); $ctB = [Convert]::ToInt32($ctl.Substring(7, 2), 16)
+Check 'section headers: the Claude tint is orange (red > green > blue), not pink' ($ctR -gt $ctG -and $ctG -gt $ctB -and ($ctG - $ctB) -ge 10) $ctl
+Check 'chart: the reset label sits above the plot, not inside it' ($srcW -match 'ChartReset\.Text = ' -and $srcW -notmatch 'SetLeft\(\$rt') ''
+Check 'contrast ratio: white on black is 21:1' ([Math]::Abs((Get-ContrastRatio '#FFFFFF' '#000000') - 21) -lt 1e-9) ''
+
+# ---- limit rows: every per-model limit gets a row with its 24-hour change; nothing is cut
+$lrS = @(@{ t = $nU - 20 * 3600; u = 10; r = $rU }, @{ t = $nU - 2 * 3600; u = 15; r = $rU })
+$lr = Get-LimitRowModel "Weekly $dotc Opus" ([pscustomobject]@{ used = 21; window_seconds = 604800; resets_at = '2026-11-15T12:00:00Z' }) $lrS $nowP
+Check 'limit row: label, "21% used", reset line and "+11 pts in 20h"' ($lr.used_text -eq '21% used' -and $lr.level -eq 'green' -and $lr.reset -like 'Resets *' -and $lr.trend -eq ('+11 pts in 20h' -replace ' in 20h', (' in ' + ((Format-Span 20) -replace ' ', [char]0x00A0)))) "$($lr.used_text) | $($lr.reset) | $($lr.trend)"
+$lrFlat = Get-LimitRowModel 'x' ([pscustomobject]@{ used = 10.2; window_seconds = 604800; resets_at = '2026-11-15T12:00:00Z' }) @(@{ t = $nU - 23 * 3600; u = 10; r = $rU }) $nowP
+$lrSes = Get-LimitRowModel 'x' ([pscustomobject]@{ used = 50; window_seconds = 18000; resets_at = '2026-11-12T02:00:00Z' }) $lrS $nowP
+$lrNone = Get-LimitRowModel 'x' $null @() $nowP
+Check 'limit row: "no change in 24h"; no trend for a 5-hour window; no reading -> "no reading yet"' ($lrFlat.trend -eq 'no change in 24h' -and $null -eq $lrSes.trend -and $lrNone.used_text -eq 'no reading yet' -and $lrNone.fraction -eq 0) "$($lrFlat.trend) | $($lrSes.trend) | $($lrNone.used_text)"
+$six = @(1..6 | ForEach-Object { Get-LimitRowModel "Weekly $dotc Model $_" ([pscustomobject]@{ used = 10 * $_; window_seconds = 604800; resets_at = '2026-11-15T12:00:00Z' }) @() $nowP })
+Check 'limit rows: 6 per-model limits -> 6 rows, none cut' ($six.Count -eq 6 -and @($six | Where-Object { $_.used_text -like '*% used' }).Count -eq 6) $six.Count
+Check 'card: every scoped limit becomes a row (no "+N more" cut)' ($srcW -match 'foreach \(\$s in @\(\$d\.scoped\)\) \{\s+if \(\$null -eq \$s\) \{ continue \}\s+\$mSamples' -and $srcW -notmatch '\+\{0\} more') ''
 Check 'reset line: past -> reset due; unknown -> nothing' ((Format-ResetLine '2026-11-01T00:00:00Z' $now) -like 'Reset due*' -and $null -eq (Format-ResetLine $null $now)) ''
 Check 'row labels match the card: weekly / session / per-model' ((Get-WindowLabel 'weekly' $null 604800 'claude') -eq "Weekly $dotc all models" -and (Get-WindowLabel 'weekly' $null 604800 'codex') -eq 'Weekly limit' -and (Get-WindowLabel 'session' $null 18000 'claude') -eq "Current session $dotc 5 hours" -and (Get-WindowLabel 'weekly' 'Fable' 604800 'claude') -eq "Weekly $dotc Fable") ''
 Check 'row labels: Antigravity names the Gemini pool, keeps a scoped name that names its window' ((Get-WindowLabel 'weekly' $null 604800 'antigravity') -eq "Gemini $dotc week" -and (Get-WindowLabel 'session' $null 18000 'antigravity') -eq "Gemini $dotc 5 hours" -and (Get-WindowLabel 'weekly' "Claude and GPT $dotc week" 604800 'antigravity') -eq "Claude and GPT $dotc week" -and (Get-WindowLabel 'session' "Claude and GPT $dotc 5 hours" 18000 'antigravity') -eq "Claude and GPT $dotc 5 hours") ''
@@ -510,6 +563,13 @@ Check 'view: today line in the pace box' (($pvB.lines -join ' ') -match 'Today: 
 $g = Get-ChartGeometry $wk @(@{ t = $nU - 4 * 3600; u = 56; r = $rU }) $fastP $nowP 286 58
 Check 'chart: starts at 0% at the window start, ends at now (x=143, y=23.2)' ($g.actual[0][0] -eq 0 -and $g.actual[0][1] -eq 58 -and $g.now[0] -eq 143 -and $g.now[1] -eq 23.2 -and @($g.actual).Count -eq 3) (($g.actual | ForEach-Object { "($($_[0]),$($_[1]))" }) -join ' ')
 Check 'chart: even pace diagonal and a forecast to 100% at run-out' ($g.even[1][0] -eq 286 -and $g.even[1][1] -eq 0 -and $g.forecast[1][1] -eq 0 -and $g.forecast[1][0] -lt 286 -and $g.runs_out) (($g.forecast | ForEach-Object { "($($_[0]),$($_[1]))" }) -join ' ')
+$gw = Get-ChartGeometry $wk @(@{ t = $nU - 4 * 3600; u = 56; r = $rU }) $fastP $nowP 722 110
+$gTicks = @($gw.day_ticks); $gLabels = @($gw.day_labels)
+$tickOk = $gTicks.Count -ge 6 -and $gTicks.Count -le 7 -and @($gTicks | Where-Object { $_ -le 0 -or $_ -ge 722 }).Count -eq 0
+for ($ti = 1; $ti -lt $gTicks.Count; $ti++) { if ($gTicks[$ti] -le $gTicks[$ti - 1]) { $tickOk = $false } }
+Check 'chart: a day tick at each local midnight, day names under the days, reset marker at the right edge' ($tickOk -and $gLabels.Count -ge 6 -and $gLabels.Count -le 8 -and @($gLabels | Where-Object { $_.text -notmatch '^\w{3}$' }).Count -eq 0 -and $gw.reset_x -eq 722) ("ticks=$($gTicks.Count) labels=" + (($gLabels | ForEach-Object { $_.text }) -join ','))
+$gn = Get-ChartGeometry $wk @() $fastP $nowP 70 40
+Check 'chart: no day name on a day narrower than 30 DIP' (@($gn.day_labels).Count -eq 0) @($gn.day_labels).Count
 
 # ---- trends (per-model 24 h change, credit spend)
 $tr = Get-Trend @(@{ t = $nU - 30 * 3600; u = 5; r = $rU }, @{ t = $nU - 20 * 3600; u = 10; r = $rU }, @{ t = $nU - 2 * 3600; u = 15; r = $rU }) 18 $nU 24 6 $rU
@@ -706,8 +766,16 @@ foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dar
     $pth = Join-Path $rdOut $n
     if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $rdDims[$n] = @($im.Width, $im.Height) } finally { $im.Dispose() } }
 }
-$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-dark-details-125.png'][0] -in 427, 428 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
-Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 427-428 px wide at 125%, compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-dark-details-125.png'][0] -in 1010, 1011 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
+Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1010 px wide at 125% (768 DIP on a 1536x912 work area), compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+$rdSizes = $(if (Test-Path (Join-Path $rdOut 'card-sizes.txt')) { @(Get-Content (Join-Path $rdOut 'card-sizes.txt')) } else { @() })
+Check '--render: card-sizes.txt lists 16 cards, none clipped' ($rdSizes.Count -eq 16 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')
+$rdWide = Join-Path $Root 'render-wide'
+try { $env:LOCALAPPDATA = $rdLad; [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdWide --work-area 2560x1392 --scales 100,150 2>&1) } finally { $env:LOCALAPPDATA = $saveLad }
+$rdW = @(Get-Content (Join-Path $rdWide 'card-sizes.txt') -ErrorAction SilentlyContinue)
+$rdW150 = Join-Path $rdWide 'card-dark-sample-150.png'
+$rdWpx = $(if (Test-Path $rdW150) { $im = [Drawing.Image]::FromFile($rdW150); try { $im.Width } finally { $im.Dispose() } } else { 0 })
+Check '--render --work-area 2560x1392 --scales 100,150: 1280 DIP, 2 columns, 1980 px at 150%, none clipped' ((Test-Path (Join-Path $rdWide 'card-light-stale-100.png')) -and $rdWpx -eq 1980 -and @($rdW | Where-Object { $_ -match '1280 x .* 2 column' }).Count -eq 16 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$rdWpx; $($rdW -join '; ')"
 Check '--render: nothing written to the widget folder in LOCALAPPDATA' (@(Get-ChildItem -Path $rdLad -Force).Count -eq 0) ''
 
 # ---- --probe: 1 collector run with its diagnostics, as JSON

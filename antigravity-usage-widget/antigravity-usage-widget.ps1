@@ -35,12 +35,22 @@ $script:MarkText      = 'A'
 # <<< product
 
 # ---------------------------------------------------------------- test modes
-# --render <folder>: PNG renders of the pill and card for fixture data. --probe [<file.json>]: 1 collector run and its
-# diagnostics as JSON (printed when no file is given). Both run beside an installed widget: no single-instance
-# check, no window on screen, and --render writes nothing to the widget's own folder.
+# --render <folder> [--work-area <W>x<H>] [--scales <n>,<n>]: PNG renders of the pill and card for fixture data; the
+# card is sized for a work area of W x H DIP (default 1536x912) and saved at each scale in percent (default 125).
+# --probe [<file.json>]: 1 collector run and its diagnostics as JSON (printed when no file is given). Both run
+# beside an installed widget: no single-instance check, no window on screen, and --render writes nothing to the
+# widget's own folder.
 $script:TestMode = $null
 $script:TestArg  = $null
-if ($args.Count -ge 2 -and $args[0] -eq '--render') { $script:TestMode = 'render'; $script:TestArg = [string]$args[1] }
+$script:RenderWorkArea = @(1536.0, 912.0)
+$script:RenderScales = @(125)
+if ($args.Count -ge 2 -and $args[0] -eq '--render') {
+    $script:TestMode = 'render'; $script:TestArg = [string]$args[1]
+    for ($ai = 2; $ai -lt $args.Count - 1; $ai++) {
+        if ($args[$ai] -eq '--work-area' -and [string]$args[$ai + 1] -match '^(\d+)x(\d+)$') { $script:RenderWorkArea = @([double]$Matches[1], [double]$Matches[2]) }
+        if ($args[$ai] -eq '--scales') { $script:RenderScales = @(([string]$args[$ai + 1]) -split ',' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }) }
+    }
+}
 elseif ($args.Count -ge 1 -and $args[0] -eq '--probe') { $script:TestMode = 'probe'; if ($args.Count -ge 2) { $script:TestArg = [string]$args[1] } }
 
 # ---------------------------------------------------------------- single instance / STA
@@ -85,8 +95,9 @@ $script:AnchorGapPx   = 8               # physical pixels between neighbouring p
 $script:HistoryDays   = 15
 $script:PillWidth     = 88              # minimum pill width (DIP); the pill grows to fit its text
 $script:CompactWidth  = 58
-$script:ChartW        = 270.0           # card content width (DIP)
-$script:ChartH        = 56.0
+$script:ChartW        = 722.0           # burn-up chart width (DIP); Set-CardLayout sets it from the card's column width
+$script:ChartH        = 110.0
+$script:CardLayout    = $null           # Get-CardLayout for the monitor the card was last shown on
 $script:Inv           = [Globalization.CultureInfo]::InvariantCulture
 # Windows PowerShell's registered app id: lets toasts work without registering a new app.
 $script:ToastAppId    = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
@@ -108,17 +119,19 @@ $script:Thresholds = @(
     @{ min = 10; key = 'orange' },
     @{ min = 0;  key = 'red' }
 )
-# Colors. Per level: <level> = text color (hero %, status words), <level>Lo/<level>Hi = bar gradient, <level>Ring = pill ring.
+# Colors (DESIGN.md). Per level: <level> = text color (hero %, status words), <level>Lo/<level>Hi = bar gradient, <level>Ring = pill ring,
+# <level>Chip = the text of a limit row's "42% used" chip (on a tint of the same colour). cardBg -> cardBgBottom = the card's gradient.
 # pace.<level> = the tinted "Pace this week" box (also used for the status box): bg, edge, label, status, track, marker, text.
 $script:Themes = @{
-    dark  = @{ cardBg = '#FF1D2129'; border = '#FF3D4148'; fg = '#FFF5F8FF'; dim = '#FFA4AAB2'; line = '#FF30333B'; boxBg = '#FF232730'
+    dark  = @{ cardBg = '#FF2A2A40'; cardBgBottom = '#FF18182A'; border = '#FF3D3F58'; fg = '#FFF8FAFC'; dim = '#FFA5ABC3'; line = '#FF34364E'; boxBg = '#FF222236'
                chipBg = '#FF2E3139'; chipFg = '#FFA3A6AE'; track = '#FF474B51'
                pillBg = '#F52A2F3C'; pillBgBottom = '#F51F242D'; pillEdgeTop = '#FF575D71'; pillEdgeBottom = '#FF40465A'; pillTrack = '#FF464A54'; pillFg = '#FFF1F6FF'; pillDim = '#FF989EA7'
                menuBg = '#FC1D2129'; menuHover = '#16FFFFFF'; warn = '#FFF2C97D'
-               green  = '#FF5EEBD2'; greenLo  = '#FF3CCD9C'; greenHi  = '#FF28CFE4'; greenRing  = '#FF31D0CC'
-               amber  = '#FFF5D06B'; amberLo  = '#FFF8D77A'; amberHi  = '#FFE9AE25'; amberRing  = '#FFF0C443'
-               orange = '#FFFCBA75'; orangeLo = '#FFFEBA73'; orangeHi = '#FFF97419'; orangeRing = '#FFF99145'
-               red    = '#FFF58A88'; redLo    = '#FFF9A4A6'; redHi    = '#FFE9494B'; redRing    = '#FFEE6567'
+               green  = '#FF34D399'; greenLo  = '#FF3CCD9C'; greenHi  = '#FF28CFE4'; greenRing  = '#FF31D0CC'
+               amber  = '#FFFBBF24'; amberLo  = '#FFF8D77A'; amberHi  = '#FFE9AE25'; amberRing  = '#FFF0C443'
+               orange = '#FFFB923C'; orangeLo = '#FFFEBA73'; orangeHi = '#FFF97419'; orangeRing = '#FFF99145'
+               red    = '#FFFF8FA3'; redLo    = '#FFF87171'; redHi    = '#FFDC2626'; redRing    = '#FFEE6567'
+               greenChip = '#FF34D399'; amberChip = '#FFFBBF24'; orangeChip = '#FFFB923C'; redChip = '#FFFF8FA3'; grayChip = '#FFA5ABC3'
                gray   = '#FFA4AAB2'; grayLo   = '#FF8B949E'; grayHi   = '#FF6E7781'; grayRing   = '#FF8B949E'
                pace = @{
                    green = @{ bg = '#FF1E3B43'; edge = '#FF2F4F59'; label = '#FFA0B0BC'; status = '#FF6FD7CB'; track = '#FF4B6069'; marker = '#FFEEFBFF'; text = '#FFEEF8FF' }
@@ -126,14 +139,15 @@ $script:Themes = @{
                    red   = @{ bg = '#FF3F252B'; edge = '#FF542F37'; label = '#FFB3ABB7'; status = '#FFEAABAA'; track = '#FF624F53'; marker = '#FFFFE4E7'; text = '#FFF7F1F5' }
                    gray  = @{ bg = '#FF262A33'; edge = '#FF393E48'; label = '#FFA0A6B0'; status = '#FFC9CED6'; track = '#FF4A4F59'; marker = '#FFF3F5F8'; text = '#FFEEF1F5' }
                } }
-    light = @{ cardBg = '#FFFBFCFD'; border = '#FFDADDE3'; fg = '#FF1B1F27'; dim = '#FF5E6570'; line = '#FFE4E7EB'; boxBg = '#FFF3F5F7'
+    light = @{ cardBg = '#FFFFFFFF'; cardBgBottom = '#FFEEF1F8'; border = '#FFDADDE3'; fg = '#FF111827'; dim = '#FF5B6478'; line = '#FFE1E5EC'; boxBg = '#FFF3F5F9'
                chipBg = '#FFECEEF2'; chipFg = '#FF4E5560'; track = '#FFE1E4E9'
                pillBg = '#F5FCFDFE'; pillBgBottom = '#F5EEF1F5'; pillEdgeTop = '#FFD5D9E0'; pillEdgeBottom = '#FFBDC3CD'; pillTrack = '#FFD9DDE3'; pillFg = '#FF1B1F27'; pillDim = '#FF5E6570'
                menuBg = '#FCFBFCFD'; menuHover = '#0F000000'; warn = '#FF94680A'
                green  = '#FF0E9C87'; greenLo  = '#FF23B98A'; greenHi  = '#FF10A9C6'; greenRing  = '#FF14AFA8'
                amber  = '#FFA87800'; amberLo  = '#FFF2C543'; amberHi  = '#FFD9A008'; amberRing  = '#FFDDA914'
                orange = '#FFC9620A'; orangeLo = '#FFF6A04D'; orangeHi = '#FFE46F0F'; orangeRing = '#FFEB8124'
-               red    = '#FFCC2F35'; redLo    = '#FFF17C7F'; redHi    = '#FFD93A3D'; redRing    = '#FFE0484B'
+               red    = '#FFCC2F35'; redLo    = '#FFF87171'; redHi    = '#FFD93A3D'; redRing    = '#FFE0484B'
+               greenChip = '#FF047857'; amberChip = '#FF92400E'; orangeChip = '#FF9A3412'; redChip = '#FFB91C1C'; grayChip = '#FF4B5563'
                gray   = '#FF5E6570'; grayLo   = '#FFA3AAB3'; grayHi   = '#FF858D97'; grayRing   = '#FF959CA6'
                pace = @{
                    green = @{ bg = '#FFE7F6F5'; edge = '#FFBFE5E1'; label = '#FF4F6670'; status = '#FF0B8A7D'; track = '#FFCBE3E2'; marker = '#FF1B1F27'; text = '#FF1B2A30' }
@@ -275,15 +289,123 @@ function Format-DayTime {
     return $u.ToLocalTime().ToString('ddd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
 }
 
+function Format-ResetWhen {
+    # A reset time in local time with its day name: "Mon 14:00"; "Mon 7 Dec, 14:00" when it is 6 days or more
+    # away (the day name alone would then also fit this week). '' if unknown.
+    param($ResetsAt, $Now = [DateTime]::UtcNow)
+    $r = ConvertTo-UtcTime $ResetsAt
+    if ($null -eq $r) { return '' }
+    $l = $r.ToLocalTime()
+    if (($r - (ConvertTo-UtcTime $Now)).TotalDays -ge 6) { return $l.ToString('ddd d MMM, HH:mm', [Globalization.CultureInfo]::InvariantCulture) }
+    return $l.ToString('ddd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+}
+
 function Format-ResetLine {
-    # "Resets Sat 14 Nov, 19:00 · in 23h 1m"; "Reset due" once passed; $null if unknown.
+    # "Resets Sat 19:00 · in 23h 1m" (local time); "Reset due" once passed; $null if unknown.
     param($ResetsAt, $Now = [DateTime]::UtcNow)
     $r = ConvertTo-UtcTime $ResetsAt
     if ($null -eq $r) { return $null }
     $span = Get-ResetText $r $Now
     if ($span -eq 'reset due') { return 'Reset due; waiting for a new reading' }
-    $when = $r.ToLocalTime().ToString('ddd d MMM, HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-    return ('Resets {0} {1} in {2}' -f $when, [char]0x00B7, ($span -replace ' ', [char]0x00A0))
+    return ('Resets {0} {1} in {2}' -f (Format-ResetWhen $r $Now), [char]0x00B7, ($span -replace ' ', [char]0x00A0))
+}
+
+function Get-CardLayout {
+    # The hover card's size from the work area (DIP) of the monitor the pill is on: half its width (at least
+    # 600 DIP, never wider than the work area minus 16 DIP each side), at most 90% of its height; 2 columns from
+    # 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's padding (22 each side) and border (1 each
+    # side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to a line when a column is at least 640 DIP
+    # wide; the 2 pace boxes sit side by side when their column is at least 560 DIP wide, else one above the other.
+    # In 2 columns the pace breakdown fills the left column under the pace boxes.
+    param([double]$WorkW, [double]$WorkH)
+    $w = [Math]::Round($WorkW * 0.5)
+    $w = [Math]::Min([Math]::Max(600.0, $w), [Math]::Max(0.0, $WorkW - 32.0))
+    $cols = $(if ($w -ge 760) { 2 } else { 1 })
+    $inner = $w - 46.0
+    $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
+    return [pscustomobject]@{
+        width = $w; max_height = [Math]::Floor($WorkH * 0.9); columns = $cols; column_width = $colW
+        row_columns = $(if ($colW -ge 640) { 2 } else { 1 })
+        pace_stacked = ($colW -lt 560); pace_details = ($cols -eq 2)
+        chart_width = $colW; chart_height = $(if ($colW -ge 560) { 170.0 } else { 130.0 }); chart_min_height = 90.0
+    }
+}
+
+function Get-ContrastRatio {
+    # WCAG contrast ratio of two #RRGGBB / #AARRGGBB colours (alpha ignored).
+    param([string]$A, [string]$B)
+    $lum = {
+        param($hex)
+        $h = $hex.TrimStart('#'); if ($h.Length -eq 8) { $h = $h.Substring(2) }
+        $c = foreach ($i in 0, 2, 4) {
+            $v = [Convert]::ToInt32($h.Substring($i, 2), 16) / 255.0
+            if ($v -le 0.03928) { $v / 12.92 } else { [Math]::Pow(($v + 0.055) / 1.055, 2.4) }
+        }
+        0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2]
+    }
+    $la = & $lum $A; $lb = & $lum $B
+    return ([Math]::Max($la, $lb) + 0.05) / ([Math]::Min($la, $lb) + 0.05)
+}
+
+function Get-AccentText {
+    # The product accent as text on a card background: mixed toward white (dark) or black (light) in 5% steps
+    # until it reaches $Min (4.5:1 by default), so section headers stay readable in the product's own colour.
+    param([string]$Accent, [string]$Background, [bool]$Dark, [double]$Min = 4.5)
+    $h = $Accent.TrimStart('#'); if ($h.Length -eq 8) { $h = $h.Substring(2) }
+    $rgb = foreach ($i in 0, 2, 4) { [Convert]::ToInt32($h.Substring($i, 2), 16) }
+    $to = $(if ($Dark) { 255 } else { 0 })
+    for ($k = 0; $k -le 20; $k++) {
+        $f = $k / 20.0
+        $hex = '#FF' + (($rgb | ForEach-Object { '{0:X2}' -f [int][Math]::Round($_ + ($to - $_) * $f) }) -join '')
+        if ((Get-ContrastRatio $hex $Background) -ge $Min) { return $hex }
+    }
+    return $(if ($Dark) { '#FFFFFFFF' } else { '#FF000000' })
+}
+
+function Get-HeaderTint {
+    # A section header's background: the accent mixed into the card background by $Share. An accent whose hue
+    # is red to pink (below 22 or above 290 degrees) is turned to orange (24 degrees) first, so a light tint of
+    # it never reads as pink. Returns #FFRRGGBB.
+    param([string]$Accent, [string]$Background, [double]$Share)
+    $hx = { param($v) $h = $v.TrimStart('#'); if ($h.Length -eq 8) { $h = $h.Substring(2) }; foreach ($i in 0, 2, 4) { [Convert]::ToInt32($h.Substring($i, 2), 16) / 255.0 } }
+    $a = @(& $hx $Accent); $b = @(& $hx $Background)
+    $mx = ($a | Measure-Object -Maximum).Maximum; $mn = ($a | Measure-Object -Minimum).Minimum
+    $l = ($mx + $mn) / 2.0; $c = $mx - $mn
+    if ($c -gt 0) {
+        $hue = $(if ($mx -eq $a[0]) { 60.0 * ((($a[1] - $a[2]) / $c) % 6) } elseif ($mx -eq $a[1]) { 60.0 * (($a[2] - $a[0]) / $c + 2) } else { 60.0 * (($a[0] - $a[1]) / $c + 4) })
+        if ($hue -lt 0) { $hue += 360.0 }
+        if ($hue -lt 22 -or $hue -gt 290) {
+            $hue = 24.0
+            $x = $c * (1 - [Math]::Abs((($hue / 60.0) % 2) - 1)); $m = $l - $c / 2.0
+            $a = @(($c + $m), ($x + $m), $m)                         # hue 24 lies in the red-to-yellow sector
+        }
+    }
+    $o = for ($i = 0; $i -lt 3; $i++) { '{0:X2}' -f [int][Math]::Round(255 * ($b[$i] + ($a[$i] - $b[$i]) * $Share)) }
+    return '#FF' + ($o -join '')
+}
+
+function Get-LimitRowModel {
+    # One limit row of the card: label, share used, level, reset line and the change over the last 24 hours
+    # (from readings on this PC of the same window, 6 to 24 h old; none for windows shorter than a day).
+    param([string]$Label, $Window, $Samples = @(), $Now = [DateTime]::UtcNow)
+    $left = Get-Left $Window
+    $m = [ordered]@{ label = $Label; left = $left; level = (Get-LevelKey $left)
+                     used_text = $(if ($null -eq $left) { 'no reading yet' } else { ('{0} used' -f (Format-UsedShare (100.0 - $left))) })
+                     fraction = $(if ($null -eq $left) { 0.0 } else { (100.0 - $left) / 100.0 })
+                     reset = $(if ($null -ne $Window) { Format-ResetLine $Window.resets_at $Now } else { $null })
+                     trend = $null; trend_delta = $null }
+    $reset = $(if ($null -ne $Window) { ConvertTo-UtcTime $Window.resets_at } else { $null })
+    if ($null -ne $left -and $null -ne $reset -and $null -ne $Window.window_seconds -and [double]$Window.window_seconds -gt 86400) {
+        $nowU = ConvertTo-Unix (ConvertTo-UtcTime $Now)
+        $tr = Get-Trend @($Samples) (100.0 - $left) $nowU 24 6 (ConvertTo-Unix $reset)
+        if ($null -ne $tr) {
+            $span = $(if ($tr.hours -ge 23) { '24h' } else { (Format-Span $tr.hours) -replace ' ', [char]0x00A0 })
+            $m.trend_delta = $tr.delta
+            $m.trend = $(if ([Math]::Abs($tr.delta) -lt 0.5) { "no change in $span" }
+                         else { ('{0}{1} pts in {2}' -f $(if ($tr.delta -gt 0) { '+' } else { [char]0x2212 }), (Format-Share ([Math]::Abs($tr.delta))), $span) })
+        }
+    }
+    return [pscustomobject]$m
 }
 
 function Format-UsedShare {
@@ -532,10 +654,29 @@ function Get-ChartGeometry {
         $endUsed = $(if ($Pace.runs_out) { 100.0 } else { $used + $Pace.rate * (($resetU - $nowU) / 3600.0) })
         $proj = @(@((& $X $nowU), (& $Y $used)), @((& $X $endU), (& $Y $endUsed)))
     }
+    # Day ticks at each local midnight inside the window, and a day name under the middle of each day that
+    # has room for it (at least 30 DIP); the reset is the right edge.
+    $ticks = New-Object System.Collections.ArrayList
+    $labels = New-Object System.Collections.ArrayList
+    $startT = [DateTimeOffset]::FromUnixTimeSeconds([long]$startU).UtcDateTime
+    $day = $startT.ToLocalTime().Date
+    for ($i = 0; $i -lt 40; $i++) {
+        $segFrom = [Math]::Max($startU, (ConvertTo-Unix $day.ToUniversalTime()))
+        $next = $day.AddDays(1)
+        $nextU = ConvertTo-Unix $next.ToUniversalTime()
+        $segTo = [Math]::Min($resetU, $nextU)
+        if ($segTo -gt $segFrom -and ((& $X $segTo) - (& $X $segFrom)) -ge 30) {
+            [void]$labels.Add([pscustomobject]@{ x = [Math]::Round(((& $X $segFrom) + (& $X $segTo)) / 2.0, 1); text = $day.ToString('ddd', [Globalization.CultureInfo]::InvariantCulture) })
+        }
+        if ($nextU -ge $resetU) { break }
+        [void]$ticks.Add((& $X $nextU))
+        $day = $next
+    }
     return [pscustomobject]@{
         actual = $pts.ToArray(); even = @(@(0.0, $H), @($W, 0.0)); forecast = $proj
         now = @((& $X $nowU), (& $Y $used)); runs_out = ($null -ne $Pace -and $Pace.runs_out)
-        start = [DateTimeOffset]::FromUnixTimeSeconds([long]$startU).UtcDateTime; reset = $reset
+        start = $startT; reset = $reset
+        day_ticks = $ticks.ToArray(); day_labels = $labels.ToArray(); reset_x = $W
     }
 }
 
@@ -1108,6 +1249,17 @@ namespace UsageWidget {
             return res;
         }
 
+        // The work area (the monitor minus the taskbar and the widget strip) of the monitor nearest r.
+        public static RECT WorkRect(RECT r) {
+            RECT res = new RECT();
+            IntPtr m = MonitorFromRect(ref r, 2u);
+            if (m == IntPtr.Zero) return res;
+            MONITORINFO mi = new MONITORINFO();
+            mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+            if (GetMonitorInfo(m, ref mi)) res = mi.rcWork;
+            return res;
+        }
+
         // Shell surfaces that cover the whole monitor for a moment (Start, Search, Task View, Alt+Tab, the
         // notification center, taskbar thumbnails) but are not full-screen apps: the pills stay visible.
         static readonly string[] ShellClasses = { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd",
@@ -1644,7 +1796,7 @@ $script:MenuXaml = @'
     <MenuItem x:Name="MenuPoll600" Header="10 minutes" IsCheckable="True" Tag="600"/>
   </MenuItem>
   <MenuItem x:Name="MenuCompact" Header="_Compact pill" IsCheckable="True" Icon="&#xE73F;"/>
-  <MenuItem x:Name="MenuDetails" Header="Show _details (chart, pace breakdown)" IsCheckable="True" Icon="&#xE9D2;"/>
+  <MenuItem x:Name="MenuDetails" Header="Show _details (pace breakdown)" IsCheckable="True" Icon="&#xE9D2;"/>
   <MenuItem x:Name="MenuAllBars" Header="Show on every _taskbar" IsCheckable="True" Icon="&#xE7F4;"/>
   <Separator/>
   <MenuItem x:Name="MenuReset" Header="Reset _position" Icon="&#xE7A7;"/>
@@ -1661,69 +1813,108 @@ $script:CardXaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Usage details" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
-        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" SizeToContent="Height" Width="330"
+        ShowInTaskbar="False" Topmost="True" ResizeMode="NoResize" SizeToContent="Height" Width="796"
         ShowActivated="False" Opacity="0" Left="-32000" Top="-32000" UseLayoutRounding="True"
         TextOptions.TextFormattingMode="Display" IsHitTestVisible="False" FontFamily="Segoe UI Variable Text, Segoe UI">
-  <Border x:Name="Card" Margin="14" CornerRadius="8" BorderThickness="1" Padding="15,13,15,11">
+  <Border x:Name="Card" Margin="14" CornerRadius="12" BorderThickness="1" Padding="22,16,22,14" ClipToBounds="True">
     <Border.Effect>
       <DropShadowEffect BlurRadius="24" ShadowDepth="4" Direction="270" Opacity="0.35" Color="#000000"/>
     </Border.Effect>
     <StackPanel>
       <Grid>
-        <TextBlock x:Name="CardTitle" Text="Usage" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-        <Border x:Name="PlanBadge" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="10" Padding="8,2,8,3">
-          <TextBlock x:Name="PlanText" FontSize="10.5"/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Border x:Name="CardMark" Width="10" Height="10" CornerRadius="5" Margin="0,2,10,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="CardTitle" Text="Usage" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </StackPanel>
+        <Border x:Name="PlanBadge" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="12" Padding="12,3,12,4">
+          <TextBlock x:Name="PlanText" FontSize="14.7" FontWeight="SemiBold"/>
         </Border>
       </Grid>
-      <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-        <TextBlock x:Name="CardHero" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="30" Text="..." VerticalAlignment="Bottom"/>
-        <TextBlock x:Name="CardHeroLabel" Text="used this week" FontSize="12" Margin="6,0,0,6" VerticalAlignment="Bottom"/>
-      </StackPanel>
-      <StackPanel x:Name="HeroLines"/>
-      <Border x:Name="StatusBar" CornerRadius="7" BorderThickness="1" Padding="10,6,10,8" Margin="0,10,0,0" Visibility="Collapsed">
-        <StackPanel>
-          <TextBlock x:Name="StatusLabel" FontSize="10.5"/>
-          <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="11" Margin="0,4,0,0"/>
-        </StackPanel>
-      </Border>
-      <Border x:Name="PaceBox" CornerRadius="7" BorderThickness="1" Padding="10,6,10,8" Margin="0,10,0,0" Visibility="Collapsed">
-        <StackPanel>
-          <Grid>
-            <TextBlock x:Name="PaceLabel" Text="PACE THIS WEEK" FontSize="10.5" VerticalAlignment="Center"/>
-            <TextBlock x:Name="PaceStatus" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      <Grid x:Name="Columns" Margin="0,8,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition x:Name="ColLeft" Width="*"/>
+          <ColumnDefinition x:Name="ColGap" Width="0"/>
+          <ColumnDefinition x:Name="ColRight" Width="0"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel x:Name="LeftCol" Grid.Row="0" Grid.Column="0">
+          <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <TextBlock x:Name="CardHero" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="56" FontWeight="SemiBold" Text="..." VerticalAlignment="Bottom"/>
+            <TextBlock x:Name="CardHeroLabel" Text="used this week" FontSize="17" Margin="10,0,0,11" VerticalAlignment="Bottom"/>
+          </StackPanel>
+          <StackPanel x:Name="HeroLines"/>
+          <Border x:Name="StatusBar" CornerRadius="8" BorderThickness="1" Padding="12,8,12,10" Margin="0,12,0,0" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock x:Name="StatusLabel" FontSize="14.7" FontWeight="SemiBold"/>
+              <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="15" Margin="0,4,0,0"/>
+            </StackPanel>
+          </Border>
+          <Grid x:Name="PaceGrid" Margin="0,12,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition x:Name="PaceGap" Width="12"/>
+              <ColumnDefinition x:Name="PaceRight" Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="PaceBox" Grid.Column="0" CornerRadius="8" BorderThickness="1" Padding="12,8,12,10" Visibility="Collapsed">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock x:Name="PaceStatus" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="PaceLabel" Text="PACE THIS WEEK" FontSize="14.7" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border x:Name="PaceBarHost" Margin="0,8,0,0"/>
+                <TextBlock x:Name="PaceText" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
+            <Border x:Name="SessionPaceBox" Grid.Column="2" CornerRadius="8" BorderThickness="1" Padding="12,8,12,10" Visibility="Collapsed">
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock x:Name="SessionPaceStatus" DockPanel.Dock="Right" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="SessionPaceLabel" Text="PACE THIS 5-HOUR SESSION" FontSize="14.7" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Border x:Name="SessionPaceBarHost" Margin="0,8,0,0"/>
+                <TextBlock x:Name="SessionPaceText" FontSize="15" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
           </Grid>
-          <Border x:Name="PaceBarHost" Margin="0,7,0,0"/>
-          <TextBlock x:Name="PaceText" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+          <StackPanel x:Name="PaceDetails" Margin="0,16,0,0" Visibility="Collapsed">
+            <Border x:Name="PaceDetailsHeader" CornerRadius="6" BorderThickness="3,0,0,0" Padding="10,4,10,5">
+              <TextBlock x:Name="PaceDetailsTitle" Text="PACE BREAKDOWN" FontSize="14.7" FontWeight="SemiBold"/>
+            </Border>
+            <StackPanel x:Name="PaceLines" Margin="0,4,0,0"/>
+          </StackPanel>
         </StackPanel>
-      </Border>
-      <Border x:Name="SessionPaceBox" CornerRadius="7" BorderThickness="1" Padding="10,6,10,8" Margin="0,8,0,0" Visibility="Collapsed">
-        <StackPanel>
-          <Grid>
-            <TextBlock x:Name="SessionPaceLabel" Text="PACE THIS 5-HOUR SESSION" FontSize="10.5" VerticalAlignment="Center"/>
-            <TextBlock x:Name="SessionPaceStatus" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-          </Grid>
-          <Border x:Name="SessionPaceBarHost" Margin="0,7,0,0"/>
-          <TextBlock x:Name="SessionPaceText" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        <StackPanel x:Name="RightCol" Grid.Row="1" Grid.Column="0" Margin="0,16,0,0">
+          <Border x:Name="LimitsHeader" CornerRadius="6" BorderThickness="3,0,0,0" Padding="10,4,10,5" Visibility="Collapsed">
+            <Grid>
+              <TextBlock x:Name="LimitsTitle" Text="LIMITS" FontSize="14.7" FontWeight="SemiBold"/>
+              <TextBlock x:Name="LimitsNote" FontSize="14.7" HorizontalAlignment="Right"/>
+            </Grid>
+          </Border>
+          <UniformGrid x:Name="Rows" Columns="1"/>
+          <StackPanel x:Name="ChartPanel" Margin="0,16,0,0" Visibility="Collapsed">
+            <Border x:Name="ChartHeader" CornerRadius="6" BorderThickness="3,0,0,0" Padding="10,4,10,5">
+              <Grid>
+                <TextBlock x:Name="ChartTitle" Text="THIS WEEK" FontSize="14.7" FontWeight="SemiBold"/>
+                <TextBlock x:Name="ChartLegend" HorizontalAlignment="Right" FontSize="14.7" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+            <TextBlock x:Name="ChartReset" HorizontalAlignment="Right" FontSize="14.7" FontWeight="SemiBold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+            <Border x:Name="ChartFrame" Margin="0,4,0,0" CornerRadius="8" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Left">
+              <Canvas x:Name="Chart" Width="268" Height="110" ClipToBounds="True"/>
+            </Border>
+            <Canvas x:Name="ChartDays" Height="22" HorizontalAlignment="Left" Width="270"/>
+          </StackPanel>
         </StackPanel>
-      </Border>
-      <Border x:Name="TopDivider" Height="1" Margin="0,12,0,0"/>
-      <StackPanel x:Name="Rows"/>
-      <StackPanel x:Name="ChartPanel" Margin="0,14,0,0" Visibility="Collapsed">
-        <Grid>
-          <TextBlock x:Name="ChartTitle" Text="This week" FontSize="12.5" FontWeight="SemiBold"/>
-          <TextBlock x:Name="ChartLegend" HorizontalAlignment="Right" FontSize="10.5" VerticalAlignment="Center"/>
-        </Grid>
-        <Border x:Name="ChartFrame" Margin="0,7,0,0" CornerRadius="6" BorderThickness="1" ClipToBounds="True">
-          <Canvas x:Name="Chart" Width="268" Height="56" ClipToBounds="True"/>
-        </Border>
-        <Grid Margin="1,4,1,0">
-          <TextBlock x:Name="ChartStart" FontSize="10.5"/>
-          <TextBlock x:Name="ChartEnd" HorizontalAlignment="Right" FontSize="10.5"/>
-        </Grid>
-      </StackPanel>
-      <StackPanel x:Name="PaceLines" Margin="0,8,0,0" Visibility="Collapsed"/>
-      <Border x:Name="Divider" Height="1" Margin="0,13,0,0"/>
-      <TextBlock x:Name="FooterText" FontSize="11" Margin="0,9,0,0" TextWrapping="Wrap"/>
+      </Grid>
+      <Border x:Name="Divider" Height="1" Margin="0,14,0,0"/>
+      <TextBlock x:Name="FooterText" FontSize="14.7" Margin="0,9,0,0" TextWrapping="Wrap"/>
     </StackPanel>
   </Border>
 </Window>
@@ -2444,29 +2635,80 @@ function New-Bar {
 }
 
 function Add-LimitRow {
-    # One limit: title + "45% used", a bar of the share used (colored by what is left), "Resets Sat 14 Nov, 19:00 Â· in 23h 1m".
-    param([string]$Label, $Window, $Theme, [bool]$First = $false)
-    $left = Get-Left $Window
-    $level = Get-LevelKey $left
+    # One limit: title and a "45% used" chip tinted by what is left, a gradient bar, then "Resets Sat 19:00 · in
+    # 23h 1m" and, for windows longer than a day, the change over the last 24 hours.
+    param([string]$Label, $Window, $Theme, [bool]$First = $false, $Samples = @())
+    $m = Get-LimitRowModel $Label $Window $Samples
+    $src = $script:Themes[$Theme.name]
     $panel = New-Object Windows.Controls.StackPanel
-    $panel.Margin = $(if ($First) { '0,12,0,0' } else { '0,10,0,0' })
-    $head = New-Object Windows.Controls.Grid
-    $t = New-TextBlock $Label 12 $Theme.fgB 'SemiBold'
-    $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; $t.Margin = '0,0,64,0'
-    $v = New-TextBlock $(if ($null -eq $left) { 'no reading yet' } else { ('{0} used' -f (Format-UsedShare (100.0 - $left))) }) 11.5 $Theme.dimB
-    $v.HorizontalAlignment = 'Right'; $v.VerticalAlignment = 'Center'; $v.TextWrapping = 'NoWrap'
-    [void]$head.Children.Add($t); [void]$head.Children.Add($v)
+    $panel.Margin = '0,10,0,2'
+    if ($script:UI.Rows.Columns -gt 1) { $panel.Margin = $(if ($script:UI.Rows.Children.Count % 2 -eq 0) { '0,10,14,2' } else { '14,10,0,2' }) }
+    $head = New-Object Windows.Controls.DockPanel
+    $head.LastChildFill = $true
+    $chip = New-Object Windows.Controls.Border
+    $chip.CornerRadius = 11; $chip.Padding = '10,2,10,3'; $chip.VerticalAlignment = 'Center'; $chip.Margin = '10,0,0,0'
+    $chip.Background = Get-TintBrush $src[$m.level + 'Chip'] $(if ($Theme.name -eq 'dark') { 0x2E } else { 0x1F })
+    $chip.Child = New-TextBlock $m.used_text 14.7 $Theme[$m.level + 'ChipB'] 'SemiBold'
+    $chip.Child.TextWrapping = 'NoWrap'
+    [Windows.Controls.DockPanel]::SetDock($chip, 'Right')
+    $t = New-TextBlock $m.label 16 $Theme.fgB 'SemiBold'
+    $t.TextWrapping = 'NoWrap'; $t.TextTrimming = 'CharacterEllipsis'; $t.VerticalAlignment = 'Center'
+    [void]$head.Children.Add($chip); [void]$head.Children.Add($t)
     [void]$panel.Children.Add($head)
-    $bar = New-Bar $(if ($null -eq $left) { 0 } else { (100.0 - $left) / 100.0 }) $Theme[$level + 'GradB'] $Theme.trackB 5
-    $bar.Margin = '0,7,0,0'
+    $bar = New-Bar $m.fraction $Theme[$m.level + 'GradB'] $Theme.trackB 8
+    $bar.Margin = '0,8,0,0'
     [void]$panel.Children.Add($bar)
-    $rl = $(if ($null -ne $Window) { Format-ResetLine $Window.resets_at } else { $null })
-    if ($rl) {
-        $d = New-TextBlock $rl 11 $Theme.dimB
-        $d.Margin = '0,6,0,0'
-        [void]$panel.Children.Add($d)
+    if ($m.reset -or $m.trend) {
+        $foot = New-Object Windows.Controls.DockPanel
+        $foot.Margin = '0,7,0,0'
+        if ($m.trend) {
+            $up = ($null -ne $m.trend_delta -and $m.trend_delta -ge 0.5)
+            $tt = New-TextBlock $m.trend 14.7 $(if ($up) { $Theme[$m.level + 'ChipB'] } else { $Theme.dimB }) $(if ($up) { 'SemiBold' } else { 'Normal' })
+            $tt.TextWrapping = 'NoWrap'; $tt.Margin = '10,0,0,0'
+            [Windows.Controls.DockPanel]::SetDock($tt, 'Right')
+            [void]$foot.Children.Add($tt)
+        }
+        $d = New-TextBlock $(if ($m.reset) { $m.reset } else { '' }) 14.7 $Theme.dimB
+        $d.TextWrapping = 'NoWrap'; $d.TextTrimming = 'CharacterEllipsis'
+        [void]$foot.Children.Add($d)
+        [void]$panel.Children.Add($foot)
     }
     [void]$script:UI.Rows.Children.Add($panel)
+}
+
+function Set-SectionHeader {
+    # A tinted section header in the product's accent: a soft accent band, a 3-DIP accent stripe, accent text.
+    param($Border, $Text, $Theme)
+    $Border.Background = $Theme.headerTintB
+    $Border.BorderBrush = $Theme.accentB
+    $Text.Foreground = $Theme.headerTextB
+}
+
+function Set-CardLayout {
+    # Applies Get-CardLayout to the card: its width, height cap, 1 or 2 columns, limit rows per line and the
+    # chart size. 2 columns: hero, status, pace boxes and the pace breakdown left; limits and the chart right.
+    param($Layout, $Window = $null)
+    $script:CardLayout = $Layout
+    $ui = $script:UI
+    if ($null -ne $Window) { $Window.Width = $Layout.width + 28; $Window.MaxHeight = $Layout.max_height + 28 }
+    $ui.Card.MaxHeight = $Layout.max_height
+    $two = ($Layout.columns -eq 2)
+    $ui.ColGap.Width = New-Object Windows.GridLength($(if ($two) { 28 } else { 0 }))
+    $ui.ColRight.Width = $(if ($two) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength(0) })
+    [Windows.Controls.Grid]::SetRow($ui.RightCol, $(if ($two) { 0 } else { 1 }))
+    [Windows.Controls.Grid]::SetColumn($ui.RightCol, $(if ($two) { 2 } else { 0 }))
+    $ui.RightCol.Margin = $(if ($two) { '0,4,0,0' } else { '0,16,0,0' })
+    # The pace breakdown is detail: under the pace boxes in 2 columns, last (after the chart) in 1 column.
+    $want = $(if ($two) { $ui.LeftCol } else { $ui.RightCol })
+    if ($ui.PaceDetails.Parent -ne $want) {
+        [void]$ui.PaceDetails.Parent.Children.Remove($ui.PaceDetails)
+        [void]$want.Children.Add($ui.PaceDetails)
+    }
+    $ui.Rows.Columns = $Layout.row_columns
+    $script:ChartW = $Layout.chart_width; $script:ChartH = $Layout.chart_height
+    $ui.Chart.Width = $Layout.chart_width - 2; $ui.Chart.Height = $Layout.chart_height
+    $ui.ChartDays.Width = $Layout.chart_width
+    $ui.ChartReset.Width = $Layout.chart_width
 }
 
 function Get-ThemeBrushes {
@@ -2496,6 +2738,16 @@ function Get-ThemeBrushes {
         $t.pace[$lv] = $p
     }
     $t.accentB = Get-Brush $script:Accent
+    # Measured on the card's lighter end (dark) or darker end (light), with headroom for the header's accent tint.
+    $t.accentTextB = Get-Brush (Get-AccentText $script:Accent $(if ($name -eq 'dark') { $src.cardBg } else { $src.cardBgBottom }) ($name -eq 'dark') 5.0)
+    # Section headers: a clearly coloured band (18% accent on dark, 28% on light), text at 4.5:1 or more on it.
+    $tint = Get-HeaderTint $script:Accent $src.cardBg $(if ($name -eq 'dark') { 0.18 } else { 0.28 })
+    $t.headerTintB = Get-Brush $tint
+    $t.headerTextB = Get-Brush (Get-AccentText $script:Accent $tint ($name -eq 'dark') 4.6)
+    # The family card: a vertical gradient, lighter at the top.
+    $cg = New-Object Windows.Media.LinearGradientBrush((& $col $src.cardBg), (& $col $src.cardBgBottom), 90.0)
+    $cg.Freeze()
+    $t.cardBgB = $cg
     $t.name = $name
     $script:ThemeCache = @{ name = $name; t = $t }
     return $t
@@ -2523,12 +2775,34 @@ function Update-Chart {
     $ui.Chart.Children.Clear()
     if ($null -eq $Geo) { $ui.ChartPanel.Visibility = 'Collapsed'; return }
     $W = $script:ChartW - 2; $H = $script:ChartH
+    $ui.ChartDays.Children.Clear()
     foreach ($gy in 0.25, 0.5, 0.75) {
         $ln = New-Object Windows.Shapes.Line
         $ln.X1 = 0; $ln.X2 = $W; $ln.Y1 = $H * $gy; $ln.Y2 = $ln.Y1
         $ln.Stroke = $T.lineB; $ln.StrokeThickness = 1
         [void]$ui.Chart.Children.Add($ln)
     }
+    # Day ticks (local midnights) and the day names under the chart.
+    foreach ($dx in @($Geo.day_ticks)) {
+        if ($null -eq $dx) { continue }
+        $ln = New-Object Windows.Shapes.Line
+        $ln.X1 = [double]$dx; $ln.X2 = $ln.X1; $ln.Y1 = 0; $ln.Y2 = $H
+        $ln.Stroke = $T.lineB; $ln.StrokeThickness = 1
+        $ln.StrokeDashArray = New-Object Windows.Media.DoubleCollection (, [double[]]@(2, 3))
+        [void]$ui.Chart.Children.Add($ln)
+    }
+    foreach ($dl in @($Geo.day_labels)) {
+        if ($null -eq $dl) { continue }
+        $tb = New-TextBlock $dl.text 14.7 $T.dimB
+        $tb.TextWrapping = 'NoWrap'; $tb.Width = 60; $tb.TextAlignment = 'Center'
+        [Windows.Controls.Canvas]::SetLeft($tb, [double]$dl.x - 30); [Windows.Controls.Canvas]::SetTop($tb, 1)
+        [void]$ui.ChartDays.Children.Add($tb)
+    }
+    # "100%" at the top left: the chart's scale.
+    $sc = New-TextBlock '100%' 13 $T.dimB
+    $sc.TextWrapping = 'NoWrap'; $sc.Opacity = 0.85
+    [Windows.Controls.Canvas]::SetLeft($sc, 5); [Windows.Controls.Canvas]::SetTop($sc, 2)
+    [void]$ui.Chart.Children.Add($sc)
     # Soft area under the "used" line, fading to transparent.
     $lc = [Windows.Media.ColorConverter]::ConvertFromString($script:Themes[$T.name][$LevelKey + 'Hi'])
     $area = New-Object Windows.Shapes.Polygon
@@ -2546,14 +2820,22 @@ function Update-Chart {
     if ($null -ne $Geo.forecast) { [void]$ui.Chart.Children.Add((New-Polyline $Geo.forecast $fcBrush 1.6 $true)) }
     [void]$ui.Chart.Children.Add((New-Polyline $Geo.actual $LevelBrush 2.2 $false))
     $dot = New-Object Windows.Shapes.Ellipse
-    $dot.Width = 7; $dot.Height = 7; $dot.Fill = $LevelBrush
-    [Windows.Controls.Canvas]::SetLeft($dot, [double]$Geo.now[0] - 3.5); [Windows.Controls.Canvas]::SetTop($dot, [double]$Geo.now[1] - 3.5)
+    $dot.Width = 9; $dot.Height = 9; $dot.Fill = $LevelBrush
+    [Windows.Controls.Canvas]::SetLeft($dot, [double]$Geo.now[0] - 4.5); [Windows.Controls.Canvas]::SetTop($dot, [double]$Geo.now[1] - 4.5)
     [void]$ui.Chart.Children.Add($dot)
+    # Reset marker: an accent line on the right edge with "Reset" beside it.
+    $rx = [Math]::Min($W - 1.5, [double]$Geo.reset_x)
+    $rm = New-Object Windows.Shapes.Line
+    $rm.X1 = $rx; $rm.X2 = $rx; $rm.Y1 = 0; $rm.Y2 = $H
+    $rm.Stroke = $T.accentB; $rm.StrokeThickness = 3
+    [void]$ui.Chart.Children.Add($rm)
+    # Its label sits above the plot, right-aligned over the marker, so it never crosses a line.
+    $ui.ChartReset.Text = 'Resets ' + (Format-ResetWhen $Geo.reset) + ' ' + [char]0x25BE
+    $ui.ChartReset.Foreground = $T.accentTextB
+    $ui.ChartReset.Width = $script:ChartW; $ui.ChartReset.TextAlignment = 'Right'
     $ui.ChartFrame.BorderBrush = $T.lineB; $ui.ChartFrame.Background = $T.boxBgB
-    $ui.ChartTitle.Foreground = $T.fgB
-    $ui.ChartLegend.Foreground = $T.dimB; $ui.ChartStart.Foreground = $T.dimB; $ui.ChartEnd.Foreground = $T.dimB
-    $ui.ChartStart.Text = 'Started ' + $Geo.start.ToLocalTime().ToString('ddd d MMM', [Globalization.CultureInfo]::InvariantCulture)
-    $ui.ChartEnd.Text = 'Resets ' + $Geo.reset.ToLocalTime().ToString('ddd d MMM, HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    Set-SectionHeader $ui.ChartHeader $ui.ChartTitle $T
+    $ui.ChartLegend.Foreground = $T.dimB
     # Legend with colored line samples instead of words.
     $ui.ChartLegend.Inlines.Clear()
     $add = { param($text, $brush) $r = New-Object Windows.Documents.Run $text; if ($null -ne $brush) { $r.Foreground = $brush }; $ui.ChartLegend.Inlines.Add($r) }
@@ -2617,7 +2899,10 @@ function Update-View {
         $ui.Card.Background = $T.cardBgB; $ui.Card.BorderBrush = $T.borderB
         $ui.CardTitle.Foreground = $T.fgB; $ui.CardHeroLabel.Foreground = $T.dimB
         $ui.PlanBadge.Background = $T.chipBgB; $ui.PlanText.Foreground = $T.chipFgB
-        $ui.TopDivider.Background = $T.lineB; $ui.Divider.Background = $T.lineB; $ui.FooterText.Foreground = $T.dimB
+        $ui.Divider.Background = $T.lineB; $ui.FooterText.Foreground = $T.dimB
+        $ui.CardMark.Background = $T.accentB
+        Set-SectionHeader $ui.LimitsHeader $ui.LimitsTitle $T; $ui.LimitsNote.Foreground = $T.dimB
+        Set-SectionHeader $ui.PaceDetailsHeader $ui.PaceDetailsTitle $T
 
         $d = $script:Data
         $now = [DateTime]::UtcNow
@@ -2636,7 +2921,7 @@ function Update-View {
             foreach ($p in @($script:Pills)) { Update-PillVisual $p }
             $ui.CardHero.Text = $st.hero; $ui.CardHero.Foreground = $T.grayB; $ui.CardHero.Opacity = 1.0
             $ui.CardHeroLabel.Text = $(if ($script:Refreshing) { "reading $($script:ProductName) usage..." } else { 'used this week' })
-            foreach ($n in 'PlanBadge', 'PaceBox', 'SessionPaceBox', 'ChartPanel', 'PaceLines', 'TopDivider') { $ui[$n].Visibility = 'Collapsed' }
+            foreach ($n in 'PlanBadge', 'PaceBox', 'SessionPaceBox', 'ChartPanel', 'PaceDetails', 'LimitsHeader') { $ui[$n].Visibility = 'Collapsed' }
             $ui.StatusText.Text = (@($script:CollectorFailure, $script:SettingsError) | Where-Object { $_ }) -join [Environment]::NewLine
             $ui.StatusLabel.Text = $(if ($script:CollectorFailure) { 'NO READING YET' } else { 'CHECK THIS' })
             Set-BoxColors $ui.StatusBar $T.pace.amber $ui.StatusLabel $ui.StatusText
@@ -2712,7 +2997,7 @@ function Update-View {
             [void]$hero.Add(('{0} free limit reset{1} available in the Codex app' -f $rc, $(if ($rc -eq 1) { '' } else { 's' })))
         }
         if ($snoozed) { [void]$hero.Add(('Alerts snoozed until {0}' -f (Format-SnoozeEnd ([double]$script:Settings.snooze_until) $now))) }
-        foreach ($h in $hero) { $tb = New-TextBlock $h 12 $T.dimB; $tb.Margin = '0,1,0,0'; [void]$ui.HeroLines.Children.Add($tb) }
+        foreach ($h in $hero) { $tb = New-TextBlock $h 15 $T.dimB; $tb.Margin = '0,2,0,0'; [void]$ui.HeroLines.Children.Add($tb) }
 
         # Status box: stale data, errors, sign-in; an informational note (e.g. the /usage fallback) when nothing is wrong.
         $status = New-Object System.Collections.ArrayList
@@ -2747,38 +3032,58 @@ function Update-View {
             $ui[$pb.pre + 'PaceLabel'].Text = $ps.label
             $ui[$pb.pre + 'PaceStatus'].Text = $ps.status
             $ui[$pb.pre + 'PaceText'].Text = $ps.text
-            $ui[$pb.pre + 'PaceBarHost'].Child = New-Bar $ps.fill $T[$ps.level + 'GradB'] $pal.track 4 $ps.marker $pal.marker
+            $ui[$pb.pre + 'PaceBarHost'].Child = New-Bar $ps.fill $T[$ps.level + 'GradB'] $pal.track 7 $ps.marker $pal.marker
             $box.Visibility = 'Visible'
         }
+        # The 2 pace boxes sit side by side (one above the other in a narrow column); one alone takes the full width.
+        $both = ($ui.PaceBox.Visibility -eq 'Visible' -and $ui.SessionPaceBox.Visibility -eq 'Visible')
+        $stack = ($null -ne $script:CardLayout -and $script:CardLayout.pace_stacked)
+        $side = ($both -and -not $stack)
+        $ui.PaceGap.Width = New-Object Windows.GridLength($(if ($side) { 12 } else { 0 }))
+        $ui.PaceRight.Width = $(if ($side) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength(0) })
+        [Windows.Controls.Grid]::SetColumnSpan($ui.PaceBox, $(if ($side) { 1 } else { 3 }))
+        [Windows.Controls.Grid]::SetColumn($ui.SessionPaceBox, $(if ($side) { 2 } else { 0 }))
+        [Windows.Controls.Grid]::SetColumnSpan($ui.SessionPaceBox, $(if ($side) { 1 } else { 3 }))
+        [Windows.Controls.Grid]::SetRow($ui.SessionPaceBox, $(if ($both -and $stack) { 1 } else { 0 }))
+        $ui.SessionPaceBox.Margin = $(if ($both -and $stack) { '0,10,0,0' } else { '0' })
 
-        # Limit rows: weekly first, then the 5-hour session, then per-model limits.
+        # Limit rows: weekly first, then the 5-hour session, then every per-model limit (never cut), each with
+        # its 24-hour change when this PC has a reading from 6 to 24 hours ago.
         $first = $true
-        if ($null -ne $weekly) { Add-LimitRow (Get-WindowLabel 'weekly' $null $weekly.window_seconds $tag) $weekly $T $first; $first = $false }
+        if ($null -ne $weekly) { Add-LimitRow (Get-WindowLabel 'weekly' $null $weekly.window_seconds $tag) $weekly $T $first $wSamples; $first = $false }
         if ($null -ne $d.session -and $null -ne (Get-Left $d.session)) { Add-LimitRow (Get-WindowLabel 'session' $null $d.session.window_seconds $tag) $d.session $T $first; $first = $false }
         foreach ($s in @($d.scoped)) {
             if ($null -eq $s) { continue }
-            Add-LimitRow (Get-WindowLabel ([string]$s.kind) ([string]$s.name) $s.window_seconds $tag) $s $T $first; $first = $false
+            $mSamples = $(if ($null -ne $script:History -and $s.id -and $script:History.m.ContainsKey([string]$s.id)) { $script:History.m[[string]$s.id].ToArray() } else { @() })
+            Add-LimitRow (Get-WindowLabel ([string]$s.kind) ([string]$s.name) $s.window_seconds $tag) $s $T $first $mSamples; $first = $false
         }
-        $ui.TopDivider.Visibility = $(if ($ui.Rows.Children.Count -gt 0) { 'Visible' } else { 'Collapsed' })
+        $nRows = $ui.Rows.Children.Count
+        $ui.LimitsHeader.Visibility = $(if ($nRows -gt 0) { 'Visible' } else { 'Collapsed' })
+        $ui.LimitsNote.Text = $(if ($nRows -eq 1) { '1 limit' } else { ('{0} limits' -f $nRows) })
 
-        # Details (menu > Show details): the week's chart and the full pace breakdown.
-        if ($details -and $null -ne $weekly) {
+        # The week's burn-up chart; the full pace breakdown only with menu > Show details.
+        $script:ChartInput = $null
+        if ($null -ne $weekly) {
+            $script:ChartInput = @{ window = $weekly; samples = $wSamples; pace = $wp; now = $now; theme = $T; brush = $T[$level + 'RingB']; level = $level }
             Update-Chart (Get-ChartGeometry $weekly $wSamples $wp $now ($script:ChartW - 2) $script:ChartH) $T $T[$level + 'RingB'] $level
+        } else { $ui.ChartPanel.Visibility = 'Collapsed' }
+        $showDetails = ($details -or ($null -ne $script:CardLayout -and $script:CardLayout.pace_details))
+        if ($showDetails -and $null -ne $weekly) {
             $view = Get-PaceView $wp $sp $now $budget
             if ($null -ne $view) {
-                foreach ($line in $view.lines) { $tb = New-TextBlock $line 11.5 $T.dimB; $tb.Margin = '0,3,0,0'; [void]$ui.PaceLines.Children.Add($tb) }
-                $note = New-TextBlock 'Estimates from readings on this PC; not an official forecast.' 10.5 $T.dimB
-                $note.Margin = '0,6,0,0'; $note.Opacity = 0.8
+                foreach ($line in $view.lines) { $tb = New-TextBlock $line 15 $T.dimB; $tb.Margin = '0,4,0,0'; [void]$ui.PaceLines.Children.Add($tb) }
+                $note = New-TextBlock 'Estimates from readings on this PC; not an official forecast.' 14.7 $T.dimB
+                $note.Margin = '0,8,0,0'; $note.Opacity = 0.8
                 [void]$ui.PaceLines.Children.Add($note)
             }
-            $ui.PaceLines.Visibility = $(if ($ui.PaceLines.Children.Count -gt 0) { 'Visible' } else { 'Collapsed' })
+            $ui.PaceDetails.Visibility = $(if ($ui.PaceLines.Children.Count -gt 0) { 'Visible' } else { 'Collapsed' })
         } else {
-            $ui.ChartPanel.Visibility = 'Collapsed'; $ui.PaceLines.Visibility = 'Collapsed'
+            $ui.PaceDetails.Visibility = 'Collapsed'
         }
 
         # Stale: the whole card reads as "last known", like the dimmed pill, not as current numbers.
         $staleOpacity = $(if ($stale) { 0.55 } else { 1.0 })
-        foreach ($n in 'CardHero', 'Rows', 'ChartPanel', 'PaceBox', 'SessionPaceBox', 'PaceLines', 'HeroLines') { $ui[$n].Opacity = $staleOpacity }
+        foreach ($n in 'CardHero', 'Rows', 'ChartPanel', 'PaceBox', 'SessionPaceBox', 'PaceDetails', 'HeroLines') { $ui[$n].Opacity = $staleOpacity }
 
         $srcText = switch ($d.source) { 'live' { 'from this PC' } 'cache' { $(if ($stale) { '(saved reading)' } else { 'from this PC' }) } 'session_log' { 'from the local session log' } 'cli' { $(if ($tag -eq 'claude') { 'via Claude Code' } else { 'via the Codex CLI' }) } default { '' } }
         $f = ConvertTo-UtcTime $d.fetched_at
@@ -2786,6 +3091,7 @@ function Update-View {
         $foot = $(if ($when) { ('Updated {0} {1}' -f $when, $srcText).TrimEnd() } else { 'No reading yet' })
         if ($script:Refreshing) { $foot = 'Refreshing' + [char]0x2026 }
         $ui.FooterText.Text = "$foot $dot click to refresh"
+        Set-CardFit
     } catch {
         Write-Log "render error: $($_.Exception.Message)"
     }
@@ -2793,17 +3099,74 @@ function Update-View {
 
 # ---------------------------------------------------------------- hover card
 
+function Set-CardFit {
+    # Keeps the card within its height cap (90% of the work area): when everything does not fit, the pace
+    # breakdown (detail text) goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes,
+    # so the verdicts and every limit row always show in full.
+    $lay = $script:CardLayout
+    if ($null -eq $lay) { return }
+    $ui = $script:UI
+    $ui.Chart.Height = $lay.chart_height
+    if ($ui.PaceDetails.Visibility -eq 'Visible' -and (Get-CardNeededHeight $lay) -gt $lay.max_height) { $ui.PaceDetails.Visibility = 'Collapsed' }
+    if ($ui.ChartPanel.Visibility -ne 'Visible' -or $null -eq $script:ChartInput) { [void](Get-CardNeededHeight $lay); return }
+    $over = (Get-CardNeededHeight $lay) - $lay.max_height
+    if ($over -le 0) { return }
+    # A shorter chart (never below 90 DIP) before none at all.
+    $h = [Math]::Floor($lay.chart_height - $over)
+    $ci = $script:ChartInput
+    if ($h -ge $lay.chart_min_height) {
+        $script:ChartH = $h; $ui.Chart.Height = $h
+        try { Update-Chart (Get-ChartGeometry $ci.window $ci.samples $ci.pace $ci.now ($script:ChartW - 2) $h) $ci.theme $ci.brush $ci.level }
+        finally { $script:ChartH = $lay.chart_height }
+    } else { $ui.ChartPanel.Visibility = 'Collapsed' }
+    [void](Get-CardNeededHeight $lay)
+}
+
+function Get-CardNeededHeight {
+    # The card's full content height (DIP) at the layout's width, ignoring its height cap.
+    param($Layout)
+    $inner = $script:UI.Card.Child
+    # Off screen (or before the next layout pass) WPF keeps earlier sizes: mark the whole tree for a new measure.
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($inner)
+    while ($stack.Count -gt 0) {
+        $e = $stack.Pop()
+        if ($e -is [Windows.UIElement]) { $e.InvalidateMeasure() }
+        for ($i = 0; $i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $stack.Push([Windows.Media.VisualTreeHelper]::GetChild($e, $i)) }
+    }
+    $inner.Measure((New-Object Windows.Size(($Layout.width - 46), [double]::PositiveInfinity)))
+    for ($up = [Windows.Media.VisualTreeHelper]::GetParent($inner); $null -ne $up; $up = [Windows.Media.VisualTreeHelper]::GetParent($up)) {
+        if ($up -is [Windows.UIElement]) { $up.InvalidateMeasure() }   # the card and its window take the new size too
+    }
+    return ($inner.DesiredSize.Height + 32)                         # padding 16 + 14, border 1 + 1
+}
+
+function Update-CardSize {
+    # Sizes the card for the work area of the monitor the pill is on (physical pixels to DIP at that monitor's scale).
+    param($P)
+    if ($null -eq $P -or $null -eq $script:CardHwnd) { return }
+    $pr = Get-WinRect $P.Hwnd
+    $wa = [UsageWidget.Native]::WorkRect($pr)
+    $scale = [Windows.Media.VisualTreeHelper]::GetDpi($script:CardWindow).DpiScaleX
+    if ($scale -le 0 -or ($wa.Right - $wa.Left) -le 0) { return }
+    $lay = Get-CardLayout (($wa.Right - $wa.Left) / $scale) (($wa.Bottom - $wa.Top) / $scale)
+    $old = $script:CardLayout
+    if ($null -ne $old -and $old.width -eq $lay.width -and $old.max_height -eq $lay.max_height) { return }
+    Set-CardLayout $lay $script:CardWindow
+}
+
 function Show-Card {
     param($P, [bool]$Force = $false)
     if ($null -eq $P -or $P.Hidden) { return }
     if ($script:CardVisible -and $script:CardOwner -eq $P -and -not $Force) { return }
     $script:CardOwner = $P
     $script:CardVisible = $true
-    Update-View
     $card = $script:CardWindow
     $pr = Get-WinRect $P.Hwnd
     if (-not $card.IsVisible) { $card.Show(); Set-ToolWindowStyle $card; $script:CardHwnd = Get-Hwnd $card }
-    Move-WindowPx $script:CardHwnd $pr.Left $pr.Top                # same monitor first (DPI), then measure
+    Move-WindowPx $script:CardHwnd $pr.Left $pr.Top                # same monitor first (DPI), then size and measure
+    Update-CardSize $P
+    Update-View
     $card.UpdateLayout()
     $script:CardWindow.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::Loaded, [Action]{ Set-CardPosition; Start-Fade $script:CardWindow 1.0 120 }) | Out-Null
 }
@@ -2815,7 +3178,8 @@ function Set-CardPosition {
     $cw = $cr.Right - $cr.Left; $ch = $cr.Bottom - $cr.Top
     $scale = [Windows.Media.VisualTreeHelper]::GetDpi($script:CardWindow).DpiScaleX
     $m = [int][Math]::Round(14 * $scale)                              # shadow margin inside the card window
-    $mon = [UsageWidget.Native]::MonitorRect($pr, $true)
+    $mon = [UsageWidget.Native]::WorkRect($pr)                       # keep the card on the work area, off the taskbar
+    if (($mon.Right - $mon.Left) -le 0) { $mon = [UsageWidget.Native]::MonitorRect($pr, $true) }
     $x = $pr.Right - $cw - [int][Math]::Round(1 * $scale)            # card edge 15 DIP inside the pill's right edge
     $above = (($pr.Top + $pr.Bottom) / 2) -gt (($mon.Top + $mon.Bottom) / 2)
     $gap = [int][Math]::Round(5 * $scale)
@@ -2989,11 +3353,17 @@ function New-RenderData {
         account_verified = $true; limit_reached = $null; unclassified = @(); reset_passed = @(); notice = $null; account_warning = $null
         error = $null; collected_at = (& $iso $Now)
     }
-    if ($script:ProductKey -eq 'claude') {
-        $sc = & $win ([Math]::Round($wk * 0.6)) 604800 $wReset
-        $sc.id = 'seven_day_opus'; $sc.name = 'Opus'; $sc.kind = 'weekly'
-        $d.scoped = @($sc)
-    }
+    # Per-model limits: every one is a row of its own (the card never cuts the list).
+    $models = @(switch ($script:ProductKey) {
+        'claude' { @(@('seven_day_opus', 'Opus', 'weekly', 0.6, 604800), @('seven_day_sonnet', 'Sonnet', 'weekly', 0.35, 604800), @('seven_day_fable', 'Fable', 'weekly', 0.15, 604800)) }
+        'codex' { , @('codex_mini_week', 'GPT-5-Codex-Mini', 'weekly', 0.3, 604800) }
+        default { @(@('claude_gpt_week', ('Claude and GPT ' + [char]0x00B7 + ' week'), 'weekly', 0.5, 604800), @('claude_gpt_5h', ('Claude and GPT ' + [char]0x00B7 + ' 5 hours'), 'session', 0.4, 18000)) }
+    })
+    $d.scoped = @(foreach ($mo in $models) {
+        $sc = & $win ([Math]::Round($wk * $mo[3])) $mo[4] $(if ($mo[4] -eq 18000) { $sReset } else { $wReset })
+        $sc.id = $mo[0]; $sc.name = $mo[1]; $sc.kind = $mo[2]
+        $sc
+    })
     if ($Kind -eq 'stale') {
         $d.source = 'cache'; $d.stale = $true; $d.status = 'stale'; $d.fetched_at = (& $iso $Now.AddHours(-3)); $d.age_seconds = 10800
         $d.error = [ordered]@{ code = 'http_429'; http_status = 429; message = ('The {0} usage service is rate-limiting requests; retrying in 4 minutes.' -f $script:ProductName) }
@@ -3018,6 +3388,14 @@ function New-RenderHistory {
         $used = [Math]::Round([double]$Data.weekly.used * $i / [Math]::Max(1, $hours), 1)
         $w = [pscustomobject]@{ used = $used; left = 100 - $used; window_seconds = 604800; resets_at = $Data.weekly.resets_at }
         [void](Add-WindowSample $h.w (ConvertTo-Unix $t) $w)
+        # Per-model weekly limits climbed faster in the last day, so their rows show a 24-hour change.
+        foreach ($sc in @($Data.scoped)) {
+            if ($null -eq $sc -or [double]$sc.window_seconds -le 86400) { continue }
+            if (-not $h.m.ContainsKey([string]$sc.id)) { $h.m[[string]$sc.id] = New-Object System.Collections.ArrayList }
+            $frac = [Math]::Max(0.0, ($i - 24.0) / [Math]::Max(1, $hours))
+            $mu = [Math]::Round([double]$sc.used * [Math]::Min(1.0, $frac * 1.15), 1)
+            [void](Add-WindowSample $h.m[[string]$sc.id] (ConvertTo-Unix $t) ([pscustomobject]@{ used = $mu; left = 100 - $mu; window_seconds = 604800; resets_at = $sc.resets_at }))
+        }
     }
     return $h
 }
@@ -3055,11 +3433,15 @@ function Invoke-Render {
         $script:UI = @{}
         foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
         $script:UI.CardTitle.Text = $script:WindowTitle
+        $lay = Get-CardLayout $script:RenderWorkArea[0] $script:RenderWorkArea[1]
+        Set-CardLayout $lay
         $cardRoot = $card.Content
         $card.Content = $null
         $cardHost = New-Object Windows.Controls.Grid
-        $cardHost.Width = 330
+        $cardHost.Width = $lay.width + 28                                  # the card plus its shadow margin, as on screen
+        $cardHost.MaxHeight = $lay.max_height + 28
         [void]$cardHost.Children.Add($cardRoot)
+        $sizes = New-Object System.Collections.ArrayList
         $fonts = New-Object Windows.Media.FontFamily('Segoe UI Variable Text, Segoe UI')
         $count = 0
         $jobs = New-Object System.Collections.ArrayList
@@ -3100,19 +3482,24 @@ function Invoke-Render {
                 }
                 if ($j.card) {
                     $script:Pills.Clear()
-                    Update-View
                     $wall = New-Object Windows.Controls.Border
                     $wall.Background = $wallBrush; $wall.Padding = '6'; $wall.UseLayoutRounding = $true
                     [Windows.Documents.TextElement]::SetFontFamily($wall, $fonts)
                     [Windows.Media.TextOptions]::SetTextFormattingMode($wall, [Windows.Media.TextFormattingMode]::Display)
-                    $wall.Child = $cardHost
-                    Save-RenderPng $wall (Join-Path $Dir ('card-{0}-{1}-125.png' -f $theme, $j.name)) 1.25
+                    $wall.Child = $cardHost                                # attached first: a detached tree is never measured again
+                    Update-View
+                    foreach ($cs in $script:RenderScales) {
+                        Save-RenderPng $wall (Join-Path $Dir ('card-{0}-{1}-{2}.png' -f $theme, $j.name, $cs)) ($cs / 100.0)
+                        $count++
+                    }
+                    $need = Get-CardNeededHeight $lay
+                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of max {6} DIP{7}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.max_height, $(if ($need -gt $lay.max_height + 0.5) { ' CLIPPED' } else { '' })))
                     $wall.Child = $null
-                    $count++
                 }
             }
         }
         [IO.File]::WriteAllText((Join-Path $Dir 'render.txt'), "$count images`r`n")
+        [IO.File]::WriteAllText((Join-Path $Dir 'card-sizes.txt'), (($sizes -join "`r`n") + "`r`n"))
         $errors = @()
         if (Test-Path -LiteralPath $script:LogPath) { $errors = @(Get-Content -LiteralPath $script:LogPath | Where-Object { $_ -match 'render error' }) }
         if ($errors.Count -gt 0) { [Console]::Error.WriteLine("render failed: $($errors[0])"); $script:TestExit = 1 }
@@ -3249,6 +3636,9 @@ function Start-Widget {
     $script:UI = @{}
     foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
     $script:UI.CardTitle.Text = $script:WindowTitle
+    Set-CardLayout (Get-CardLayout 1536 912) $card                    # resized for the pill's monitor on every show
+    # Moved to a monitor with another scale (or the scale changed): size the card again for that work area.
+    $card.add_DpiChanged({ if ($script:CardVisible -and $null -ne $script:CardOwner) { $script:CardLayout = $null; Update-CardSize $script:CardOwner; Update-View } })
 
     # Hover card: hides shortly after the pointer leaves every pill, unless pinned by a click.
     $script:HideTimer = New-Object Windows.Threading.DispatcherTimer
