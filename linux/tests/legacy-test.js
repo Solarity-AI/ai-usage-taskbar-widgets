@@ -20,7 +20,7 @@ check('convert.js succeeds', status === 0, new TextDecoder().decode(err));
 
 GLib.mkdir_with_parents(`${tmp}/misc`, 0o755);
 GLib.file_set_contents(`${tmp}/misc/extensionUtils.js`,
-    "var getCurrentExtension = () => ({imports: imports.aiext, metadata: {uuid: 'aiusage@solarity-ai', 'version-name': '1.8.0'}});\n");
+    "var getCurrentExtension = () => ({imports: imports.aiext, metadata: {uuid: 'aiusage@solarity-ai', 'version-name': '1.9.0'}});\n");
 imports.searchPath.unshift(tmp);
 
 const read = n => new TextDecoder().decode(GLib.file_get_contents(`${tmp}/aiext/${n}`)[1]);
