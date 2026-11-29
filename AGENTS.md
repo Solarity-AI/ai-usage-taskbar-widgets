@@ -56,8 +56,7 @@ with the `powershell -NoProfile -ExecutionPolicy Bypass -File` prefix above):
 - A version bump changes `$script:Version` in `claude-usage-widget/claude-usage-widget.ps1`, `appVersion` in
   `macos/Sources/Core.swift`, `version-name` in `linux/gnome-extension/aiusage@solarity-ai/metadata.json` (its test
   checks it against `CHANGELOG.md`) and a new top section in `CHANGELOG.md` together.
-- Do not run the installers or uninstallers (`Install * widget.cmd`, `*/install.ps1`, `*/uninstall.ps1`,
-  `macos/install.sh`, `linux/install.sh`, `linux/uninstall.sh`): they install into the user's session. Never paste tokens, `.credentials.json` or `auth.json`.
+- Never paste tokens, `.credentials.json` or `auth.json`.
 
 ## Shipping
 
