@@ -4,6 +4,22 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Changed (Windows):** the hover card covers about half the screen. It is half as wide as the work area of the monitor the pill is on (at least 600 DIP, never wider than the work area), grows up to 90% of its height, and is sized again when it moves to a monitor with another scale. Wider than 900 DIP it has 2 columns: the share used, status and pace boxes on the left, the limits and the chart on the right. The GNOME and macOS cards are unchanged: they do not share the Windows card's layout.
+
+**Changed (Windows):** larger type on the card (title 20 DIP, body at least 14.7 DIP, share used 56 DIP) and the 2 pace boxes, *Pace this week* and *Pace this 5-hour session*, side by side.
+
+**Changed (Windows):** reset times read as the local day and time, "Resets Tue 23:15 · in 3d 4h", on every limit row and on the chart.
+
+**Added (Windows):** every per-model limit has its own row with its change over the last 24 hours ("+11 pts in 24h"), and the rows sit 2 to a line when the column is wide enough.
+
+**Changed (Windows):** the burn-up chart of the week is always on the card, sized to its column, with a day name under each day, a tick at each midnight and the reset marked. *Show details* now adds only the full pace breakdown.
+
+**Changed (Windows):** more colour within each widget's own accent: tinted section headers (*Limits*, *This week*), a coloured chip with each limit's share used, and gradient bars in the level colour (green to teal, amber, orange or red). Text keeps at least 4.5:1 contrast in both themes.
+
+**Added (Windows):** `--render` takes `--work-area <W>x<H>` (DIP) and `--scales <n>,<n>` (percent), and writes `card-sizes.txt` with each card's size and whether it was clipped.
+
+**Added (repo):** `DESIGN.md`, the card's palette, accents, type sizes and layout rule.
+
 ## 1.8.0 (2026-11-28)
 
 **Added (Windows):** `settings.json` reloads live. A hand edit applies at the next refresh (refresh interval, compact pill, every taskbar, position); an edit that can't be read keeps the last good settings and says why in the card until it is fixed.
