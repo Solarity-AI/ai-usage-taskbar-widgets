@@ -312,19 +312,22 @@ function Format-ResetLine {
 
 function Get-CardLayout {
     # The hover card's size from the work area (DIP) of the monitor the pill is on: half its width (at least
-    # 600 DIP, never wider than the work area minus 16 DIP each side), at most 90% of its height; 2 columns when
-    # wider than 900 DIP. Inner widths: the card's padding (22 each side) and border (1 each side) come off,
-    # and 2 columns are 28 DIP apart. Limit rows sit 2 to a line when a column is at least 640 DIP wide.
+    # 600 DIP, never wider than the work area minus 16 DIP each side), at most 90% of its height; 2 columns from
+    # 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's padding (22 each side) and border (1 each
+    # side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to a line when a column is at least 640 DIP
+    # wide; the 2 pace boxes sit side by side when their column is at least 560 DIP wide, else one above the other.
+    # In 2 columns the pace breakdown fills the left column under the pace boxes.
     param([double]$WorkW, [double]$WorkH)
     $w = [Math]::Round($WorkW * 0.5)
     $w = [Math]::Min([Math]::Max(600.0, $w), [Math]::Max(0.0, $WorkW - 32.0))
-    $cols = $(if ($w -gt 900) { 2 } else { 1 })
+    $cols = $(if ($w -ge 760) { 2 } else { 1 })
     $inner = $w - 46.0
     $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
     return [pscustomobject]@{
         width = $w; max_height = [Math]::Floor($WorkH * 0.9); columns = $cols; column_width = $colW
         row_columns = $(if ($colW -ge 640) { 2 } else { 1 })
-        chart_width = $colW; chart_height = $(if ($cols -eq 2) { 170.0 } else { 96.0 })
+        pace_stacked = ($colW -lt 560); pace_details = ($cols -eq 2)
+        chart_width = $colW; chart_height = $(if ($colW -ge 560) { 170.0 } else { 130.0 }); chart_min_height = 90.0
     }
 }
 
@@ -357,6 +360,28 @@ function Get-AccentText {
         if ((Get-ContrastRatio $hex $Background) -ge $Min) { return $hex }
     }
     return $(if ($Dark) { '#FFFFFFFF' } else { '#FF000000' })
+}
+
+function Get-HeaderTint {
+    # A section header's background: the accent mixed into the card background by $Share. An accent whose hue
+    # is red to pink (below 22 or above 290 degrees) is turned to orange (24 degrees) first, so a light tint of
+    # it never reads as pink. Returns #FFRRGGBB.
+    param([string]$Accent, [string]$Background, [double]$Share)
+    $hx = { param($v) $h = $v.TrimStart('#'); if ($h.Length -eq 8) { $h = $h.Substring(2) }; foreach ($i in 0, 2, 4) { [Convert]::ToInt32($h.Substring($i, 2), 16) / 255.0 } }
+    $a = @(& $hx $Accent); $b = @(& $hx $Background)
+    $mx = ($a | Measure-Object -Maximum).Maximum; $mn = ($a | Measure-Object -Minimum).Minimum
+    $l = ($mx + $mn) / 2.0; $c = $mx - $mn
+    if ($c -gt 0) {
+        $hue = $(if ($mx -eq $a[0]) { 60.0 * ((($a[1] - $a[2]) / $c) % 6) } elseif ($mx -eq $a[1]) { 60.0 * (($a[2] - $a[0]) / $c + 2) } else { 60.0 * (($a[0] - $a[1]) / $c + 4) })
+        if ($hue -lt 0) { $hue += 360.0 }
+        if ($hue -lt 22 -or $hue -gt 290) {
+            $hue = 24.0
+            $x = $c * (1 - [Math]::Abs((($hue / 60.0) % 2) - 1)); $m = $l - $c / 2.0
+            $a = @(($c + $m), ($x + $m), $m)                         # hue 24 lies in the red-to-yellow sector
+        }
+    }
+    $o = for ($i = 0; $i -lt 3; $i++) { '{0:X2}' -f [int][Math]::Round(255 * ($b[$i] + ($a[$i] - $b[$i]) * $Share)) }
+    return '#FF' + ($o -join '')
 }
 
 function Get-LimitRowModel {
@@ -1828,6 +1853,10 @@ $script:CardXaml = @'
             </StackPanel>
           </Border>
           <Grid x:Name="PaceGrid" Margin="0,12,0,0">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition x:Name="PaceGap" Width="12"/>
@@ -1876,7 +1905,8 @@ $script:CardXaml = @'
                 <TextBlock x:Name="ChartLegend" HorizontalAlignment="Right" FontSize="14.7" VerticalAlignment="Center"/>
               </Grid>
             </Border>
-            <Border x:Name="ChartFrame" Margin="0,10,0,0" CornerRadius="8" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Left">
+            <TextBlock x:Name="ChartReset" HorizontalAlignment="Right" FontSize="14.7" FontWeight="SemiBold" Margin="0,8,0,0" TextTrimming="CharacterEllipsis"/>
+            <Border x:Name="ChartFrame" Margin="0,4,0,0" CornerRadius="8" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Left">
               <Canvas x:Name="Chart" Width="268" Height="110" ClipToBounds="True"/>
             </Border>
             <Canvas x:Name="ChartDays" Height="22" HorizontalAlignment="Left" Width="270"/>
@@ -2649,9 +2679,9 @@ function Add-LimitRow {
 function Set-SectionHeader {
     # A tinted section header in the product's accent: a soft accent band, a 3-DIP accent stripe, accent text.
     param($Border, $Text, $Theme)
-    $Border.Background = Get-TintBrush $script:Accent $(if ($Theme.name -eq 'dark') { 0x24 } else { 0x16 })
+    $Border.Background = $Theme.headerTintB
     $Border.BorderBrush = $Theme.accentB
-    $Text.Foreground = $Theme.accentTextB
+    $Text.Foreground = $Theme.headerTextB
 }
 
 function Set-CardLayout {
@@ -2678,6 +2708,7 @@ function Set-CardLayout {
     $script:ChartW = $Layout.chart_width; $script:ChartH = $Layout.chart_height
     $ui.Chart.Width = $Layout.chart_width - 2; $ui.Chart.Height = $Layout.chart_height
     $ui.ChartDays.Width = $Layout.chart_width
+    $ui.ChartReset.Width = $Layout.chart_width
 }
 
 function Get-ThemeBrushes {
@@ -2709,6 +2740,10 @@ function Get-ThemeBrushes {
     $t.accentB = Get-Brush $script:Accent
     # Measured on the card's lighter end (dark) or darker end (light), with headroom for the header's accent tint.
     $t.accentTextB = Get-Brush (Get-AccentText $script:Accent $(if ($name -eq 'dark') { $src.cardBg } else { $src.cardBgBottom }) ($name -eq 'dark') 5.0)
+    # Section headers: a clearly coloured band (18% accent on dark, 28% on light), text at 4.5:1 or more on it.
+    $tint = Get-HeaderTint $script:Accent $src.cardBg $(if ($name -eq 'dark') { 0.18 } else { 0.28 })
+    $t.headerTintB = Get-Brush $tint
+    $t.headerTextB = Get-Brush (Get-AccentText $script:Accent $tint ($name -eq 'dark') 4.6)
     # The family card: a vertical gradient, lighter at the top.
     $cg = New-Object Windows.Media.LinearGradientBrush((& $col $src.cardBg), (& $col $src.cardBgBottom), 90.0)
     $cg.Freeze()
@@ -2794,10 +2829,10 @@ function Update-Chart {
     $rm.X1 = $rx; $rm.X2 = $rx; $rm.Y1 = 0; $rm.Y2 = $H
     $rm.Stroke = $T.accentB; $rm.StrokeThickness = 3
     [void]$ui.Chart.Children.Add($rm)
-    $rt = New-TextBlock ('Resets ' + (Format-ResetWhen $Geo.reset)) 14.7 $T.accentTextB 'SemiBold'
-    $rt.TextWrapping = 'NoWrap'; $rt.Width = 220; $rt.TextAlignment = 'Right'
-    [Windows.Controls.Canvas]::SetLeft($rt, $rx - 228); [Windows.Controls.Canvas]::SetTop($rt, 2)
-    [void]$ui.Chart.Children.Add($rt)
+    # Its label sits above the plot, right-aligned over the marker, so it never crosses a line.
+    $ui.ChartReset.Text = 'Resets ' + (Format-ResetWhen $Geo.reset) + ' ' + [char]0x25BE
+    $ui.ChartReset.Foreground = $T.accentTextB
+    $ui.ChartReset.Width = $script:ChartW; $ui.ChartReset.TextAlignment = 'Right'
     $ui.ChartFrame.BorderBrush = $T.lineB; $ui.ChartFrame.Background = $T.boxBgB
     Set-SectionHeader $ui.ChartHeader $ui.ChartTitle $T
     $ui.ChartLegend.Foreground = $T.dimB
@@ -3000,13 +3035,17 @@ function Update-View {
             $ui[$pb.pre + 'PaceBarHost'].Child = New-Bar $ps.fill $T[$ps.level + 'GradB'] $pal.track 7 $ps.marker $pal.marker
             $box.Visibility = 'Visible'
         }
-        # The 2 pace boxes sit side by side; one alone takes the full width.
+        # The 2 pace boxes sit side by side (one above the other in a narrow column); one alone takes the full width.
         $both = ($ui.PaceBox.Visibility -eq 'Visible' -and $ui.SessionPaceBox.Visibility -eq 'Visible')
-        $ui.PaceGap.Width = New-Object Windows.GridLength($(if ($both) { 12 } else { 0 }))
-        $ui.PaceRight.Width = $(if ($both) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength(0) })
-        [Windows.Controls.Grid]::SetColumnSpan($ui.PaceBox, $(if ($both) { 1 } else { 3 }))
-        [Windows.Controls.Grid]::SetColumn($ui.SessionPaceBox, $(if ($both) { 2 } else { 0 }))
-        [Windows.Controls.Grid]::SetColumnSpan($ui.SessionPaceBox, $(if ($both) { 1 } else { 3 }))
+        $stack = ($null -ne $script:CardLayout -and $script:CardLayout.pace_stacked)
+        $side = ($both -and -not $stack)
+        $ui.PaceGap.Width = New-Object Windows.GridLength($(if ($side) { 12 } else { 0 }))
+        $ui.PaceRight.Width = $(if ($side) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength(0) })
+        [Windows.Controls.Grid]::SetColumnSpan($ui.PaceBox, $(if ($side) { 1 } else { 3 }))
+        [Windows.Controls.Grid]::SetColumn($ui.SessionPaceBox, $(if ($side) { 2 } else { 0 }))
+        [Windows.Controls.Grid]::SetColumnSpan($ui.SessionPaceBox, $(if ($side) { 1 } else { 3 }))
+        [Windows.Controls.Grid]::SetRow($ui.SessionPaceBox, $(if ($both -and $stack) { 1 } else { 0 }))
+        $ui.SessionPaceBox.Margin = $(if ($both -and $stack) { '0,10,0,0' } else { '0' })
 
         # Limit rows: weekly first, then the 5-hour session, then every per-model limit (never cut), each with
         # its 24-hour change when this PC has a reading from 6 to 24 hours ago.
@@ -3028,7 +3067,8 @@ function Update-View {
             $script:ChartInput = @{ window = $weekly; samples = $wSamples; pace = $wp; now = $now; theme = $T; brush = $T[$level + 'RingB']; level = $level }
             Update-Chart (Get-ChartGeometry $weekly $wSamples $wp $now ($script:ChartW - 2) $script:ChartH) $T $T[$level + 'RingB'] $level
         } else { $ui.ChartPanel.Visibility = 'Collapsed' }
-        if ($details -and $null -ne $weekly) {
+        $showDetails = ($details -or ($null -ne $script:CardLayout -and $script:CardLayout.pace_details))
+        if ($showDetails -and $null -ne $weekly) {
             $view = Get-PaceView $wp $sp $now $budget
             if ($null -ne $view) {
                 foreach ($line in $view.lines) { $tb = New-TextBlock $line 15 $T.dimB; $tb.Margin = '0,4,0,0'; [void]$ui.PaceLines.Children.Add($tb) }
@@ -3061,7 +3101,8 @@ function Update-View {
 
 function Set-CardFit {
     # Keeps the card within its height cap (90% of the work area): when everything does not fit, the pace
-    # breakdown (detail text) goes first, then the chart, so the verdicts and every limit row always show in full.
+    # breakdown (detail text) goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes,
+    # so the verdicts and every limit row always show in full.
     $lay = $script:CardLayout
     if ($null -eq $lay) { return }
     $ui = $script:UI
@@ -3070,10 +3111,10 @@ function Set-CardFit {
     if ($ui.ChartPanel.Visibility -ne 'Visible' -or $null -eq $script:ChartInput) { [void](Get-CardNeededHeight $lay); return }
     $over = (Get-CardNeededHeight $lay) - $lay.max_height
     if ($over -le 0) { return }
-    # A shorter chart (down to 40 DIP, the old card had 56) before none at all.
+    # A shorter chart (never below 90 DIP) before none at all.
     $h = [Math]::Floor($lay.chart_height - $over)
     $ci = $script:ChartInput
-    if ($h -ge 40) {
+    if ($h -ge $lay.chart_min_height) {
         $script:ChartH = $h; $ui.Chart.Height = $h
         try { Update-Chart (Get-ChartGeometry $ci.window $ci.samples $ci.pace $ci.now ($script:ChartW - 2) $h) $ci.theme $ci.brush $ci.level }
         finally { $script:ChartH = $lay.chart_height }

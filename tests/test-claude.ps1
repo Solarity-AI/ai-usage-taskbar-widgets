@@ -196,7 +196,7 @@ $want = 'ConvertTo-UtcTime', 'ConvertTo-Unix', 'Get-Left', 'Format-Percent', 'Ge
     'Get-PaceInfo', 'Get-PaceView', 'Write-AtomicText', 'Get-PillFitHeight', 'New-History', 'Read-History', 'Add-HistorySample', 'ConvertTo-HistoryJson', 'Get-ClearX', 'Write-Log',
     'Format-Number', 'Format-Share', 'Test-Snoozed', 'Get-SnoozeUntil', 'Format-SnoozeEnd', 'Find-SignInCli', 'Find-BundledClaudeCli', 'Get-SameWindowSamples', 'Get-DailyBudget', 'Get-ChartGeometry', 'Get-Trend', 'Get-AlertsDue', 'ConvertTo-Settings', 'Add-WindowSample', 'Get-SpendValue', 'Format-DayTime', 'Format-ResetLine', 'Format-UsedShare', 'Get-PaceSummary', 'Get-WindowLabel', 'Invoke-Alerts', 'Get-BindingLimit',
     'Read-JsonFile', 'Write-FlushedText', 'Save-CorruptCopy', 'Test-InBackoff', 'Test-CollectorBusy', 'Read-AlertsSent', 'Test-AlertSent', 'Get-ClampedPosition', 'Format-AlertAt', 'Get-IdleSessionSummary',
-    'Format-ResetWhen', 'Get-CardLayout', 'Get-ContrastRatio', 'Get-AccentText', 'Get-LimitRowModel'
+    'Format-ResetWhen', 'Get-CardLayout', 'Get-ContrastRatio', 'Get-AccentText', 'Get-LimitRowModel', 'Get-HeaderTint'
 $script:AppDir = $Root; $script:LogPath = Join-Path $Root 'widget.log'; $script:HistoryDays = 15; $script:AnchorGapPx = 8; $script:Inv = [Globalization.CultureInfo]::InvariantCulture
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $want -contains $n.Name }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
 foreach ($a2 in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -in '$script:PillXaml', '$script:CardXaml', '$script:Thresholds' }, $true)) { . ([scriptblock]::Create($a2.Extent.Text)) }
@@ -322,12 +322,13 @@ Check 'reset line: local day name and time, "Resets Sun 12:00 · in 3d 0h" (no b
 $rwFar = Format-ResetWhen '2026-11-19T12:00:00Z' $now
 Check 'reset time: day name within 6 days, day and date further out, empty if unknown' ((Format-ResetWhen '2026-11-15T12:00:00Z' $now) -eq $rlDay -and $rwFar -match '^\w{3} \d{1,2} \w{3}, \d\d:\d\d$' -and (Format-ResetWhen $null $now) -eq '') $rwFar
 
-# ---- card size rule: half the work area's width (600 DIP floor, margins kept), 90% of its height, 2 columns above 900
+# ---- card size rule: half the work area's width (600 DIP floor, margins kept), 90% of its height, 2 columns from 760
 $cl1 = Get-CardLayout 1536 912; $cl2 = Get-CardLayout 2560 1392; $cl3 = Get-CardLayout 1024 700; $cl4 = Get-CardLayout 560 400
-Check 'card size: laptop 1536x912 -> 768 wide, max 820 tall, 1 column, limit rows 2 to a line' ($cl1.width -eq 768 -and $cl1.max_height -eq 820 -and $cl1.columns -eq 1 -and $cl1.column_width -eq 722 -and $cl1.row_columns -eq 2 -and $cl2.row_columns -eq 1) "$($cl1.width) $($cl1.max_height) $($cl1.columns)"
-Check 'card size: Dell 2560x1392 -> 1280 wide, max 1252 tall, 2 columns' ($cl2.width -eq 1280 -and $cl2.max_height -eq 1252 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 603 -and $cl2.chart_width -eq 603) "$($cl2.width) $($cl2.max_height) $($cl2.columns) $($cl2.column_width)"
-Check 'card size: 600 DIP floor on a small screen, never wider than the work area minus margins' ($cl3.width -eq 600 -and $cl3.columns -eq 1 -and $cl4.width -eq 528 -and $cl4.max_height -eq 360) "$($cl3.width) $($cl4.width)"
-Check 'card size: 2 columns only above 900 DIP' ((Get-CardLayout 1800 1000).columns -eq 1 -and (Get-CardLayout 1804 1000).columns -eq 2) ''
+Check 'card size: laptop 1536x912 -> 768 wide, max 820 tall, 2 columns, pace boxes stacked, pace breakdown shown' ($cl1.width -eq 768 -and $cl1.max_height -eq 820 -and $cl1.columns -eq 2 -and $cl1.column_width -eq 347 -and $cl1.row_columns -eq 1 -and $cl1.pace_stacked -and $cl1.pace_details -and $cl1.chart_height -eq 130 -and $cl1.chart_min_height -eq 90) "$($cl1.width) $($cl1.max_height) $($cl1.columns) $($cl1.column_width)"
+Check 'card size: Dell 2560x1392 -> 1280 wide, max 1252 tall, 2 columns' ($cl2.width -eq 1280 -and $cl2.max_height -eq 1252 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 603 -and $cl2.chart_width -eq 603 -and -not $cl2.pace_stacked -and $cl2.pace_details -and $cl2.chart_height -eq 170) "$($cl2.width) $($cl2.max_height) $($cl2.columns) $($cl2.column_width)"
+Check 'card size: 600 DIP floor on a small screen, never wider than the work area minus margins' ($cl3.width -eq 600 -and $cl3.columns -eq 1 -and $cl3.row_columns -eq 1 -and -not $cl3.pace_details -and $cl4.width -eq 528 -and $cl4.max_height -eq 360) "$($cl3.width) $($cl4.width)"
+Check 'card size: 2 columns from 760 DIP' ((Get-CardLayout 1518 1000).columns -eq 1 -and (Get-CardLayout 1520 1000).columns -eq 2) ''
+Check 'card fit: the chart is never shorter than 90 DIP' ($srcW -match 'if \(\$h -ge \$lay\.chart_min_height\)') ''
 
 # ---- accent text: every product accent stays readable on both themes (>= 4.5:1), never pink
 $acOk = $true; $acInfo = @()
@@ -340,6 +341,22 @@ foreach ($ac in '#D97757', '#6E7BF2', '#3FB68B') {
     }
 }
 Check 'accent text: Claude, Codex and Antigravity accents >= 4.5:1 on dark and light cards' $acOk ($acInfo -join '; ')
+# Section headers: a clearly coloured band, its text >= 4.5:1, and a red accent's tint turned orange (never pink).
+$htOk = $true; $htInfo = @()
+foreach ($ac in '#D97757', '#6E7BF2', '#3FB68B') {
+    foreach ($bg in @(@('#FF2A2A40', $true, 0.18), @('#FFFFFFFF', $false, 0.28))) {
+        $ht = Get-HeaderTint $ac $bg[0] $bg[2]
+        $tx = Get-AccentText $ac $ht $bg[1] 4.6
+        $cr = Get-ContrastRatio $tx $ht
+        if ($cr -lt 4.5 -or $ht -eq $bg[0]) { $htOk = $false }
+        $htInfo += ('{0} on {1}: tint {2}, text {3} {4:N2}' -f $ac, $bg[0], $ht, $tx, $cr)
+    }
+}
+Check 'section headers: tinted band per accent, text >= 4.5:1 on dark and light' $htOk ($htInfo -join '; ')
+$ctl = Get-HeaderTint '#D97757' '#FFFFFFFF' 0.28
+$ctR = [Convert]::ToInt32($ctl.Substring(3, 2), 16); $ctG = [Convert]::ToInt32($ctl.Substring(5, 2), 16); $ctB = [Convert]::ToInt32($ctl.Substring(7, 2), 16)
+Check 'section headers: the Claude tint is orange (red > green > blue), not pink' ($ctR -gt $ctG -and $ctG -gt $ctB -and ($ctG - $ctB) -ge 10) $ctl
+Check 'chart: the reset label sits above the plot, not inside it' ($srcW -match 'ChartReset\.Text = ' -and $srcW -notmatch 'SetLeft\(\$rt') ''
 Check 'contrast ratio: white on black is 21:1' ([Math]::Abs((Get-ContrastRatio '#FFFFFF' '#000000') - 21) -lt 1e-9) ''
 
 # ---- limit rows: every per-model limit gets a row with its 24-hour change; nothing is cut

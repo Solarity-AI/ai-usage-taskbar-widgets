@@ -18,11 +18,12 @@ taskbar, a card that opens on hover. Each widget keeps the family palette and ad
 - **Size:** half the width of the work area of the monitor the pill is on (at least 600 DIP, never wider than the work
   area minus 16 DIP each side); height grows with content up to 90% of the work area. Sized again on every show and when
   the card moves to a monitor with another scale (`Get-CardLayout`).
-- **Columns:** wider than 900 DIP, 2 columns 28 DIP apart: left the share used, status and the 2 pace boxes side by
-  side (and *Show details*' pace breakdown); right the limit rows and the burn-up chart. 900 DIP or less: 1 column.
+- **Columns:** from 760 DIP wide, 2 columns 28 DIP apart: left the share used, status, the 2 pace boxes (side by side
+  when the column is at least 560 DIP wide, else one above the other) and the pace breakdown; right the limit rows and
+  the burn-up chart. Narrower: 1 column, the pace breakdown only with *Show details*.
 - **Limit rows:** every limit is a row, never cut; 2 rows to a line when a column is at least 640 DIP wide.
 - **Fit:** when the content is taller than 90% of the work area, the pace breakdown goes first, then the chart shrinks
-  (down to 40 DIP), then the chart goes; the verdict (share used, pace) always stays.
+  (never below 90 DIP), then the chart goes; the verdict (share used, pace) always stays.
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
 ## Tokens
@@ -47,7 +48,9 @@ scripts are generated from it by `tools/sync.ps1`.
 
 - **Accent as text:** section titles use the accent mixed toward white (dark) or black (light) until it reaches 5:1
   against the card (`Get-AccentText`); a test checks all 3 accents reach 4.5:1 on both themes.
-- **Section headers:** the accent at low alpha as a tint, a 3-DIP accent stripe on the left.
+- **Section headers:** a solid band of the accent mixed into the card (18% dark, 28% light; a red-to-pink accent hue
+  is turned to orange 24 degrees first, `Get-HeaderTint`), a 3-DIP accent stripe on the left, text at 4.5:1 or more.
+- **Chart reset label:** above the plot, right-aligned over the reset line, never on the lines.
 - **Bars:** 8 DIP, a gradient within the level colour; the share used sits in a chip tinted with the level colour.
 - **Never pink or magenta** (no #F472B6, #F43F5E, rose or fuchsia), and no purple-to-blue gradients.
 - **Type:** Segoe UI. Card title 20 DIP semibold (15 pt); share used 56 DIP; limit labels 16 DIP; body text at least
