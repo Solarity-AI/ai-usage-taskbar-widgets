@@ -35,18 +35,21 @@ $script:MarkText      = 'C'
 # <<< product
 
 # ---------------------------------------------------------------- test modes
-# --render <folder> [--work-area <W>x<H>] [--scales <n>,<n>]: PNG renders of the pill and card for fixture data; the
-# card is sized for a work area of W x H DIP (default 1536x912) and saved at each scale in percent (default 125).
+# --render <folder> [--monitor <W>x<H>] [--work-area <W>x<H>] [--scales <n>,<n>]: PNG renders of the pill and card
+# for fixture data; the card is sized for a monitor of W x H DIP (default 1536x960) whose work area is W x H DIP
+# (default 1536x872: the monitor less the taskbar and the top strip) and saved at each scale in percent (default 125).
 # --probe [<file.json>]: 1 collector run and its diagnostics as JSON (printed when no file is given). Both run
 # beside an installed widget: no single-instance check, no window on screen, and --render writes nothing to the
 # widget's own folder.
 $script:TestMode = $null
 $script:TestArg  = $null
-$script:RenderWorkArea = @(1536.0, 912.0)
+$script:RenderMonitor = @(1536.0, 960.0)
+$script:RenderWorkArea = @(1536.0, 872.0)
 $script:RenderScales = @(125)
 if ($args.Count -ge 2 -and $args[0] -eq '--render') {
     $script:TestMode = 'render'; $script:TestArg = [string]$args[1]
     for ($ai = 2; $ai -lt $args.Count - 1; $ai++) {
+        if ($args[$ai] -eq '--monitor' -and [string]$args[$ai + 1] -match '^(\d+)x(\d+)$') { $script:RenderMonitor = @([double]$Matches[1], [double]$Matches[2]) }
         if ($args[$ai] -eq '--work-area' -and [string]$args[$ai + 1] -match '^(\d+)x(\d+)$') { $script:RenderWorkArea = @([double]$Matches[1], [double]$Matches[2]) }
         if ($args[$ai] -eq '--scales') { $script:RenderScales = @(([string]$args[$ai + 1]) -split ',' | Where-Object { $_ -match '^\d+$' } | ForEach-Object { [int]$_ }) }
     }
@@ -311,21 +314,25 @@ function Format-ResetLine {
 }
 
 function Get-CardLayout {
-    # The hover card's size from the work area (DIP) of the monitor the pill is on: exactly 80% of its width
-    # (never wider than the work area minus 16 DIP each side, which 80% never reaches), at most 90% of its height;
-    # 2 columns from 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's padding (22 each side) and
-    # border (1 each side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to a line when a column is at
-    # least 640 DIP wide; the 2 pace boxes sit side by side when their column is at least 760 DIP wide (each box
-    # then fits its longest label and status uncut), else one above the other. In 2 columns the pace breakdown
-    # fills the left column under the pace boxes.
-    param([double]$WorkW, [double]$WorkH)
-    $w = [Math]::Round($WorkW * 0.8, [MidpointRounding]::AwayFromZero)
-    $w = [Math]::Min($w, [Math]::Max(0.0, $WorkW - 32.0))
+    # The hover card's fixed size from the monitor the pill is on, in physical pixels: exactly 80% of the full
+    # monitor's width and 80% of its height (round half away from zero), never more than the work area (the monitor
+    # less the taskbar and the top strip) minus 16 DIP each side, which 80% never reaches on a normal screen. Scale
+    # turns the pixels into DIP. 2 columns from 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's
+    # padding (22 each side) and border (1 each side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to
+    # a line when a column is at least 640 DIP wide; the 2 pace boxes sit side by side when their column is at least
+    # 760 DIP wide (each box then fits its longest label and status uncut), else one above the other. In 2 columns
+    # the pace breakdown fills the left column under the pace boxes.
+    param([double]$MonW, [double]$MonH, [double]$WorkW, [double]$WorkH, [double]$Scale = 1.0)
+    if ($Scale -le 0) { $Scale = 1.0 }
+    $edge = [Math]::Round(32.0 * $Scale)
+    $wpx = [Math]::Min([Math]::Round($MonW * 0.8, [MidpointRounding]::AwayFromZero), [Math]::Max(0.0, $WorkW - $edge))
+    $hpx = [Math]::Min([Math]::Round($MonH * 0.8, [MidpointRounding]::AwayFromZero), [Math]::Max(0.0, $WorkH - $edge))
+    $w = $wpx / $Scale; $h = $hpx / $Scale
     $cols = $(if ($w -ge 760) { 2 } else { 1 })
     $inner = $w - 46.0
     $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
     return [pscustomobject]@{
-        width = $w; max_height = [Math]::Floor($WorkH * 0.9); columns = $cols; column_width = $colW
+        width = $w; height = $h; columns = $cols; column_width = $colW
         row_columns = $(if ($colW -ge 640) { 2 } else { 1 })
         pace_stacked = ($colW -lt 760); pace_details = ($cols -eq 2)
         chart_width = $colW; chart_height = $(if ($colW -ge 560) { 170.0 } else { 130.0 }); chart_min_height = 90.0
@@ -1397,17 +1404,32 @@ namespace UsageWidget {
 // Keep the copies identical; bump Version when you change it.
 //
 // Contract for the widgets:
-//   * Strip.Find() returns the strip window (class "SolarityWidgetStrip") or IntPtr.Zero. When it exists, the widget
-//     places its pill inside the strip's window rect exactly as it would inside the taskbar rect, stacking right to
-//     left past the other pills; when it does not, the widget falls back to the taskbar.
+//   * Strip.Find() returns the strip window (class "SolarityWidgetStrip") or IntPtr.Zero. When it does not exist, the
+//     widget falls back to the taskbar and places its pill itself.
 //   * Strip.Ensure() is called from the widget's UI thread on its housekeeping timer. The first widget to call it
 //     creates the strip and keeps it for its lifetime (a named mutex makes sure only one does); when that widget
 //     exits, the next Ensure() in another widget creates it again.
 //   * Strip.Close() on exit gives the reserved space back.
 //   * HKCU\Software\Solarity\WidgetStrip  Enabled (DWORD) = 0 turns the strip off: no widget creates it, the
 //     current host removes it, and every pill goes back to the taskbar.
+//
+// Version 2: the strip's host places every pill, so there is exactly 1 writer of pill positions.
+//   * Strip.Managed(strip) is true when the strip's host is version 2 or later. Then the widget calls
+//     Strip.Join(pill, id) and never moves its pill itself: no x/y in SetWindowPos, UpdateLayeredWindow, WPF
+//     Left/Top. To redraw at a new size it asks Strip.Keep(pill, w, h, out x, out y) for the spot that keeps its
+//     right edge where the host put it, and reads its live window rect (GetWindowRect) for hover and the card.
+//   * The host packs the joined pills right to left from the strip's right edge in a fixed order (DefaultOrder, or
+//     HKCU\Software\Solarity\WidgetStrip  Order (REG_SZ), ids right to left, comma separated), 1 gap between them,
+//     each centred vertically, on a 200 ms timer and whenever a widget calls Relayout(). Windows that did not join
+//     (anything else always-on-top) never move a pill.
+//   * Dragging: Strip.Dragging(pill, true) while the user drags (the host leaves it alone and keeps its slot), then
+//     Strip.Dropped(pill) saves the new order from the pills' centres and lays them out again.
+//   * When Managed() is false (no strip, or a version 1 host) the widget keeps its own placement, as in version 1;
+//     a widget on the taskbar calls Strip.Leave(pill).
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
@@ -1415,19 +1437,30 @@ namespace SolarityWidgets
 {
     public static class Strip
     {
-        public const int Version = 1;
+        public const int Version = 2;
         public const string ClassName = "SolarityWidgetStrip";
         public const int HeightDip = 40;
         const string MutexName = "Local\\SolarityWidgetStrip.Host";
         const string SettingsKey = "Software\\Solarity\\WidgetStrip";
+        const string LayoutProp = "SolarityLayout";    // on the strip: its host's Version
+        const string PillProp = "SolarityPill";        // on a pill: the global atom of its id
+        const string DragProp = "SolarityDragging";    // on a pill: set while its widget drags it
         const int WM_APP_BAR = 0x8000 + 0x2F1;   // WM_APP + n: our AppBar callback
+        const int WM_RELAYOUT = 0x8000 + 0x2F2;  // posted by any widget: lay the pills out now
+        const int TimerId = 0x5357, TimerMs = 200, HiddenGraceMs = 1500;
+
+        // Right to left: the first id sits at the strip's right edge. Unknown ids follow, sorted by id.
+        public static readonly string[] DefaultOrder = { "ci", "remote-hw", "claude", "codex", "antigravity", "ai-sync", "hw", "qa", "fleet" };
 
         static IntPtr hwnd = IntPtr.Zero;
         static Mutex mutex;
         static WndProcDelegate proc;             // kept alive: the window procedure must never be collected
         static uint taskbarCreated;
-        static bool registered, fullscreen;
+        static bool registered, fullscreen, laying;
         static RECT lastSet;                     // what ABM_SETPOS last got: never re-send the same (it broadcasts a work-area change)
+        static readonly Dictionary<IntPtr, int> seenAt = new Dictionary<IntPtr, int>();     // host: when each pill was last visible
+        static readonly Dictionary<IntPtr, RECT> seenRect = new Dictionary<IntPtr, RECT>();  // host: its rect then
+        static string[] order; static int orderAt;
 
         public static bool Hosting { get { return hwnd != IntPtr.Zero; } }
 
@@ -1474,6 +1507,7 @@ namespace SolarityWidgets
         {
             if (hwnd != IntPtr.Zero)
             {
+                try { KillTimer(hwnd, new IntPtr(TimerId)); RemovePropW(hwnd, LayoutProp); } catch { }
                 Unregister();
                 DestroyWindow(hwnd);
                 hwnd = IntPtr.Zero;
@@ -1482,6 +1516,228 @@ namespace SolarityWidgets
             {
                 try { mutex.ReleaseMutex(); } catch { }
                 mutex.Dispose(); mutex = null;
+            }
+        }
+
+        // ------------------------------------------------------------------ version 2: the host places the pills
+        // True when strip is a strip whose host lays the pills out (version 2 or later).
+        public static bool Managed(IntPtr strip)
+        {
+            try { return strip != IntPtr.Zero && GetPropW(strip, LayoutProp).ToInt64() >= 2; } catch { return false; }
+        }
+
+        public static bool Managed() { return Managed(Find()); }
+
+        // Puts the pill under the host's layout as id (one of DefaultOrder, lower case). Cheap to call on every tick.
+        public static void Join(IntPtr pill, string id)
+        {
+            try
+            {
+                if (pill == IntPtr.Zero || string.IsNullOrEmpty(id) || GetPropW(pill, PillProp) != IntPtr.Zero) return;
+                ushort atom = GlobalAddAtomW(id.Trim().ToLowerInvariant());
+                if (atom == 0) return;
+                SetPropW(pill, PillProp, new IntPtr(atom));
+                Relayout();
+            }
+            catch { }
+        }
+
+        // Takes the pill out of the host's layout (the widget went back to the taskbar or is closing).
+        public static void Leave(IntPtr pill)
+        {
+            try
+            {
+                if (pill == IntPtr.Zero || GetPropW(pill, PillProp) == IntPtr.Zero) return;
+                RemovePropW(pill, PillProp); RemovePropW(pill, DragProp);
+                Relayout();
+            }
+            catch { }
+        }
+
+        public static bool Joined(IntPtr pill)
+        {
+            try { return pill != IntPtr.Zero && GetPropW(pill, PillProp) != IntPtr.Zero; } catch { return false; }
+        }
+
+        // Asks the host to lay the pills out now instead of at its next tick.
+        public static void Relayout()
+        {
+            try
+            {
+                IntPtr s = FindWindowW(ClassName, null);
+                if (s != IntPtr.Zero) PostMessageW(s, WM_RELAYOUT, IntPtr.Zero, IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        // Where a joined pill draws a w x h bitmap: its right edge stays where the host put it, centred in the strip.
+        // A pill that has no size yet starts at the strip's right edge; the host moves it to its slot.
+        public static void Keep(IntPtr pill, int w, int h, out int x, out int y)
+        {
+            RECT s = new RECT(), r = new RECT();
+            IntPtr strip = FindWindowW(ClassName, null);
+            bool haveStrip = strip != IntPtr.Zero && GetWindowRect(strip, out s) && s.Bottom > s.Top;
+            bool havePill = GetWindowRect(pill, out r) && r.Right > r.Left && r.Bottom > r.Top;
+            int right = havePill ? r.Right : haveStrip ? s.Right - Gap(s.Bottom - s.Top) : r.Right;
+            x = right - w;
+            y = haveStrip ? s.Top + (s.Bottom - s.Top - h) / 2 : r.Top;
+            if (!havePill || r.Right - r.Left != w || r.Bottom - r.Top != h) Relayout();
+        }
+
+        public static void Dragging(IntPtr pill, bool on)
+        {
+            try
+            {
+                if (on) SetPropW(pill, DragProp, new IntPtr(1));
+                else RemovePropW(pill, DragProp);
+            }
+            catch { }
+        }
+
+        // The user dropped a dragged pill: the pills' order right to left by their centres becomes the saved Order.
+        public static void Dropped(IntPtr pill)
+        {
+            Dragging(pill, false);
+            try
+            {
+                List<Pill> all = Collect(false);
+                all.Sort(delegate(Pill a, Pill b) { return (b.R.Left + b.R.Right).CompareTo(a.R.Left + a.R.Right); });
+                List<string> ids = new List<string>();
+                foreach (Pill p in all) if (!ids.Contains(p.Id)) ids.Add(p.Id);
+                foreach (string id in CurrentOrder()) if (!ids.Contains(id)) ids.Add(id);
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(SettingsKey)) k.SetValue("Order", string.Join(",", ids.ToArray()), RegistryValueKind.String);
+                order = null;
+            }
+            catch { }
+            Relayout();
+        }
+
+        // The gap between pills (and at the strip's right edge) for a strip stripPx pixels tall: 6 DIP.
+        public static int Gap(int stripPx) { return (int)Math.Round(6.0 * stripPx / HeightDip, MidpointRounding.AwayFromZero); }
+
+        // A pill's place in the order: its index in order, else after all of them by id.
+        public static int Rank(string id, string[] order)
+        {
+            for (int i = 0; i < order.Length; i++) if (order[i] == id) return i;
+            return order.Length;
+        }
+
+        public static string[] ParseOrder(string text)
+        {
+            List<string> ids = new List<string>();
+            if (!string.IsNullOrEmpty(text))
+                foreach (string part in text.Split(','))
+                {
+                    string id = part.Trim().ToLowerInvariant();
+                    if (id.Length > 0 && !ids.Contains(id)) ids.Add(id);
+                }
+            return ids.Count > 0 ? ids.ToArray() : (string[])DefaultOrder.Clone();
+        }
+
+        // The layout itself, kept pure for the self-tests: pills given right to left (their final order), each w x h;
+        // returns their top-left corners, packed from the strip's right edge with 1 gap, centred vertically.
+        public static int[][] Pack(RECT strip, int[] widths, int[] heights)
+        {
+            int sh = strip.Bottom - strip.Top, gap = Gap(sh), right = strip.Right - gap;
+            int[][] at = new int[widths.Length][];
+            for (int i = 0; i < widths.Length; i++)
+            {
+                at[i] = new int[] { right - widths[i], strip.Top + (sh - heights[i]) / 2 };
+                right -= widths[i] + gap;
+            }
+            return at;
+        }
+
+        sealed class Pill { public IntPtr H; public string Id; public RECT R; public bool Visible, Dragged; }
+
+        static string[] CurrentOrder()
+        {
+            int now = Environment.TickCount;
+            if (order != null && unchecked(now - orderAt) < 2000) return order;
+            string text = null;
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(SettingsKey))
+                    text = k == null ? null : k.GetValue("Order") as string;
+            }
+            catch { }
+            order = ParseOrder(text); orderAt = now;
+            return order;
+        }
+
+        // Every joined pill. host: also pills hidden for under HiddenGraceMs keep their slot (a widget that hides and
+        // shows its pill to redraw must not make the others jump).
+        static List<Pill> Collect(bool host)
+        {
+            List<Pill> list = new List<Pill>();
+            int now = Environment.TickCount;
+            EnumWindowsProc cb = delegate(IntPtr h, IntPtr l)
+            {
+                IntPtr atom = GetPropW(h, PillProp);
+                if (atom == IntPtr.Zero) return true;
+                StringBuilder sb = new StringBuilder(64);
+                if (GlobalGetAtomNameW((ushort)atom.ToInt64(), sb, sb.Capacity) == 0) return true;
+                Pill p = new Pill(); p.H = h; p.Id = sb.ToString(); p.Dragged = GetPropW(h, DragProp) != IntPtr.Zero;
+                p.Visible = IsWindowVisible(h) && GetWindowRect(h, out p.R) && p.R.Right > p.R.Left && p.R.Bottom > p.R.Top;
+                if (p.Visible)
+                {
+                    if (host) { seenAt[h] = now; seenRect[h] = p.R; }
+                    list.Add(p);
+                }
+                else if (host && seenAt.ContainsKey(h) && unchecked(now - seenAt[h]) < HiddenGraceMs)
+                {
+                    p.R = seenRect[h];
+                    list.Add(p);
+                }
+                return true;
+            };
+            EnumWindows(cb, IntPtr.Zero);
+            GC.KeepAlive(cb);
+            if (host)
+            {
+                List<IntPtr> gone = new List<IntPtr>();
+                foreach (KeyValuePair<IntPtr, int> kv in seenAt) if (unchecked(now - kv.Value) >= HiddenGraceMs) gone.Add(kv.Key);
+                foreach (IntPtr g in gone) { seenAt.Remove(g); seenRect.Remove(g); }
+            }
+            return list;
+        }
+
+        // The host's layout pass: the only code that moves a joined pill while the strip is up.
+        static void Layout()
+        {
+            if (hwnd == IntPtr.Zero || fullscreen || laying) return;
+            laying = true;
+            IntPtr oldCtx = IntPtr.Zero;
+            try
+            {
+                // Physical pixels whatever the host process's DPI mode (PowerShell hosts are system-aware).
+                try { oldCtx = SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch { oldCtx = IntPtr.Zero; }
+                RECT sr;
+                if (!GetWindowRect(hwnd, out sr) || sr.Bottom <= sr.Top) return;
+                List<Pill> pills = Collect(true);
+                string[] ord = CurrentOrder();
+                pills.Sort(delegate(Pill a, Pill b)
+                {
+                    int c = Rank(a.Id, ord).CompareTo(Rank(b.Id, ord));
+                    if (c == 0) c = string.CompareOrdinal(a.Id, b.Id);
+                    if (c == 0) c = a.H.ToInt64().CompareTo(b.H.ToInt64());
+                    return c;
+                });
+                int[] ws = new int[pills.Count], hs = new int[pills.Count];
+                for (int i = 0; i < pills.Count; i++) { ws[i] = pills[i].R.Right - pills[i].R.Left; hs[i] = pills[i].R.Bottom - pills[i].R.Top; }
+                int[][] at = Pack(sr, ws, hs);
+                for (int i = 0; i < pills.Count; i++)
+                {
+                    Pill p = pills[i];
+                    if (!p.Visible || p.Dragged || (p.R.Left == at[i][0] && p.R.Top == at[i][1])) continue;
+                    SetWindowPos(p.H, IntPtr.Zero, at[i][0], at[i][1], 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+            }
+            catch { }
+            finally
+            {
+                if (oldCtx != IntPtr.Zero) try { SetThreadDpiAwarenessContext(oldCtx); } catch { }
+                laying = false;
             }
         }
 
@@ -1504,7 +1760,9 @@ namespace SolarityWidgets
             if (hwnd == IntPtr.Zero) { Close(); return; }
             Register();
             Place();
+            SetPropW(hwnd, LayoutProp, new IntPtr(Version));
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            SetTimer(hwnd, new IntPtr(TimerId), TimerMs, IntPtr.Zero);
         }
 
         static void Register()
@@ -1572,7 +1830,7 @@ namespace SolarityWidgets
                 if (msg == WM_APP_BAR)
                 {
                     int code = w.ToInt32();
-                    if (code == ABN_POSCHANGED) { lastSet = new RECT(); Place(); }
+                    if (code == ABN_POSCHANGED) { lastSet = new RECT(); Place(); Layout(); }
                     else if (code == ABN_FULLSCREENAPP)
                     {
                         fullscreen = l != IntPtr.Zero;   // a full-screen app: get out of its way
@@ -1580,11 +1838,15 @@ namespace SolarityWidgets
                     }
                     return IntPtr.Zero;
                 }
+                if (msg == WM_RELAYOUT) { Layout(); return IntPtr.Zero; }
                 if (taskbarCreated != 0 && msg == taskbarCreated) { registered = false; Register(); Place(); return IntPtr.Zero; }   // Explorer restarted
                 switch (msg)
                 {
+                    case WM_TIMER:
+                        if (w.ToInt64() == TimerId) { Layout(); return IntPtr.Zero; }
+                        break;
                     case WM_DISPLAYCHANGE: case WM_DPICHANGED:
-                        lastSet = new RECT(); Place(); InvalidateRect(h, IntPtr.Zero, true); break;
+                        lastSet = new RECT(); Place(); InvalidateRect(h, IntPtr.Zero, true); Layout(); break;
                     case WM_SETTINGCHANGE:   // the light/dark switch; work-area broadcasts land here too, so no re-placing
                         InvalidateRect(h, IntPtr.Zero, true); break;
                     case WM_MOUSEACTIVATE: return new IntPtr(MA_NOACTIVATE);
@@ -1617,6 +1879,7 @@ namespace SolarityWidgets
 
         // ------------------------------------------------------------------ Win32
         delegate IntPtr WndProcDelegate(IntPtr h, uint msg, IntPtr w, IntPtr l);
+        delegate bool EnumWindowsProc(IntPtr h, IntPtr l);
         [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
         [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
@@ -1631,8 +1894,8 @@ namespace SolarityWidgets
         const int ABN_POSCHANGED = 1, ABN_FULLSCREENAPP = 2;
         const uint WS_POPUP = 0x80000000, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
         const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4, MA_NOACTIVATE = 3;
-        const uint SWP_NOACTIVATE = 0x10, MONITOR_DEFAULTTOPRIMARY = 1;
-        const uint WM_CLOSE = 0x10, WM_ERASEBKGND = 0x14, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21, WM_DISPLAYCHANGE = 0x7E, WM_DPICHANGED = 0x2E0;
+        const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_ASYNCWINDOWPOS = 0x4000, MONITOR_DEFAULTTOPRIMARY = 1;
+        const uint WM_CLOSE = 0x10, WM_ERASEBKGND = 0x14, WM_SETTINGCHANGE = 0x1A, WM_MOUSEACTIVATE = 0x21, WM_DISPLAYCHANGE = 0x7E, WM_TIMER = 0x113, WM_DPICHANGED = 0x2E0;
         static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
         [DllImport("shell32.dll")] static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA d);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t);
@@ -1651,6 +1914,16 @@ namespace SolarityWidgets
         [DllImport("user32.dll")] static extern IntPtr LoadCursorW(IntPtr inst, IntPtr id);
         [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint f);
         [DllImport("user32.dll")] static extern bool GetMonitorInfoW(IntPtr m, ref MONITORINFO mi);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetPropW(IntPtr h, string name);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetPropW(IntPtr h, string name, IntPtr data);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr RemovePropW(IntPtr h, string name);
+        [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr fn);
+        [DllImport("user32.dll")] static extern bool KillTimer(IntPtr h, IntPtr id);
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern ushort GlobalAddAtomW(string s);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GlobalGetAtomNameW(ushort atom, StringBuilder buf, int size);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int type, out uint dx, out uint dy);
         [DllImport("gdi32.dll")] static extern IntPtr CreateSolidBrush(uint color);
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o);
@@ -2113,6 +2386,38 @@ function Get-TargetPosition {
     return @{ x = $bar.Left + [int][Math]::Round((($bar.Right - $bar.Left) - $W) / 2.0); y = $bottom - $script:AnchorGapPx - $H; mode = 'tray'; note = $null }
 }
 
+function Test-PillManaged {
+    # Strip version 2: the main pill sits on the top strip and the strip's host lays every pill out in 1 fixed
+    # order. Then this widget only draws its pill and never moves it to a slot of its own.
+    param($P)
+    if (-not $P.Primary -or $null -eq $P.Bar -or -not (Test-StripBar $P.Bar)) { return $false }
+    return [SolarityWidgets.Strip]::Managed($P.Bar)
+}
+
+function Get-KeptPosition {
+    # Managed: where a W x H pill draws, its right edge where the strip's host put it, centred in the strip.
+    param($P, [int]$W, [int]$H)
+    $x = 0; $y = 0
+    [SolarityWidgets.Strip]::Keep($P.Hwnd, $W, $H, [ref]$x, [ref]$y)
+    return @{ x = $x; y = $y; mode = 'strip'; note = $null }
+}
+
+function Get-PillSpot {
+    # Where pill $P (W x H physical px) goes now. Managed: the strip's host moves it, so it keeps its right edge
+    # where the host put it and never hops to a slot of its own. Otherwise its own placement, on its monitor.
+    param($P, [int]$W, [int]$H)
+    if ($P.Managed) { return (Get-KeptPosition $P $W $H) }
+    $t = Get-TargetPosition $P $W $H
+    # Keep the whole pill on the monitor it targets (#32): a pill wider than a left or right taskbar, or one
+    # placed above an anchor near the top, would otherwise hang off the screen edge.
+    $tr = New-Object UsageWidget.RECT
+    $tr.Left = $t.x; $tr.Top = $t.y; $tr.Right = $t.x + $W; $tr.Bottom = $t.y + $H
+    $mon = [UsageWidget.Native]::MonitorRect($tr, $true)
+    $cl = Get-ClampedPosition $t.x $t.y $W $H $mon.Left $mon.Top $mon.Right $mon.Bottom
+    $t.x = $cl.x; $t.y = $cl.y
+    return $t
+}
+
 function Get-PillFitHeight {
     # Pill height in DIPs that fits inside a horizontal taskbar of TaskbarPx physical pixels (35 DIP max, 24 min).
     param([int]$TaskbarPx, [double]$Scale)
@@ -2180,24 +2485,21 @@ function Update-PillPlacement {
     Set-PillHidden $P $full
     if ($full) { return }
     Set-PillFit $P
+    # Strip version 2: join the host's layout (as this product's id: claude, codex or antigravity), or leave it.
+    $P.Managed = (Test-PillManaged $P)
+    if ($P.Managed) { [SolarityWidgets.Strip]::Join($P.Hwnd, $script:ProductKey) } else { [SolarityWidgets.Strip]::Leave($P.Hwnd) }
     $r = Get-WinRect $P.Hwnd
     $w = $r.Right - $r.Left; $h = $r.Bottom - $r.Top
     if ($w -le 0 -or $h -le 0) { return }
-    $t = Get-TargetPosition $P $w $h
-    # Keep the whole pill on the monitor it targets (#32): a pill wider than a left or right taskbar, or one
-    # placed above an anchor near the top, would otherwise hang off the screen edge.
-    $tr = New-Object UsageWidget.RECT
-    $tr.Left = $t.x; $tr.Top = $t.y; $tr.Right = $t.x + $w; $tr.Bottom = $t.y + $h
-    $mon = [UsageWidget.Native]::MonitorRect($tr, $true)
-    $cl = Get-ClampedPosition $t.x $t.y $w $h $mon.Left $mon.Top $mon.Right $mon.Bottom
-    $t.x = $cl.x; $t.y = $cl.y
+    $t = Get-PillSpot $P $w $h
     if ($t.mode -ne $P.Mode -or $t.note -ne $P.Note) {
         Write-Log ("placement{0}: {1}{2}" -f $(if ($P.Primary) { '' } else { ' (other taskbar)' }), $t.mode, $(if ($t.note) { " ($($t.note))" } else { '' }))
     }
     $P.Mode = $t.mode
     $P.Note = $t.note
     if ($r.Left -ne $t.x -or $r.Top -ne $t.y) { Move-WindowPx $P.Hwnd $t.x $t.y }
-    else { Move-WindowPx $P.Hwnd $r.Left $r.Top }   # re-assert topmost above the taskbar
+    elseif (-not $P.Managed) { Move-WindowPx $P.Hwnd $r.Left $r.Top }   # re-assert topmost above the taskbar
+    else { [void][UsageWidget.Native]::SetWindowPos($P.Hwnd, [IntPtr](-1), 0, 0, 0, 0, 0x13) }   # managed: topmost again, NOMOVE NOSIZE NOACTIVATE
 }
 
 function Update-Placement {
@@ -2232,7 +2534,7 @@ function New-Pill {
     $pv = New-PillVisual
     $win = $pv.Win; $ui = $pv.UI
     $ui.Pill.ContextMenu = $script:Menu
-    $p = @{ Win = $win; Hwnd = $null; Bar = $Bar; Primary = $Primary; UI = $ui; Hidden = $false; FullChecks = 0; Mode = $null; Note = $null; AnchorSeenAt = $null }
+    $p = @{ Win = $win; Hwnd = $null; Bar = $Bar; Primary = $Primary; UI = $ui; Hidden = $false; FullChecks = 0; Mode = $null; Note = $null; AnchorSeenAt = $null; Managed = $false }
     [void]$script:Pills.Add($p)
 
     $ui.Pill.add_MouseEnter({ param($s, $e) $script:HideTimer.Stop(); if (-not $script:Dragging -and -not $script:Menu.IsOpen) { Show-Card (Get-PillBySender $s) } })
@@ -2257,7 +2559,11 @@ function New-Pill {
         [void][UsageWidget.Native]::GetCursorPos([ref]$pt)
         $dx = $pt.X - $script:DragStart.cx
         if (-not $script:Dragging -and [Math]::Abs($dx) -lt 5) { return }
-        if (-not $script:Dragging) { $script:Dragging = $true; Hide-Card }
+        if (-not $script:Dragging) {
+            $script:Dragging = $true; Hide-Card
+            # Managed: the strip's host leaves the pill alone while it is dragged; the drop sets the pills' order.
+            if ($script:DragStart.pill.Managed) { [SolarityWidgets.Strip]::Dragging($script:DragStart.pill.Hwnd, $true) }
+        }
         Move-WindowPx $script:DragStart.pill.Hwnd ($script:DragStart.left + $dx) $script:DragStart.top
     })
     $ui.Pill.add_MouseLeftButtonUp({
@@ -2294,7 +2600,8 @@ function New-Pill {
     })
     $win.add_SourceInitialized({ param($s, $e) $pp = Get-PillBySender $s; Set-ToolWindowStyle $s; $pp.Hwnd = Get-Hwnd $s })
     $win.add_ContentRendered({ param($s, $e) $pp = Get-PillBySender $s; Update-PillPlacement $pp; Start-Fade $s 1.0 180 })
-    $win.add_SizeChanged({ param($s, $e) $pp = Get-PillBySender $s; if ($null -ne $pp) { Update-PillPlacement $pp } })
+    # Managed: WPF keeps the left edge when the pill grows or shrinks; the strip's host packs the pills again at once.
+    $win.add_SizeChanged({ param($s, $e) $pp = Get-PillBySender $s; if ($null -ne $pp) { if ($pp.Managed) { [SolarityWidgets.Strip]::Relayout() }; Update-PillPlacement $pp } })
     $win.add_DpiChanged({ param($s, $e) $s.Dispatcher.BeginInvoke([Action]{ Update-Placement }) | Out-Null })
     $win.Show()
     Update-PillVisual $p
@@ -2304,7 +2611,14 @@ function New-Pill {
 function Complete-Drag {
     # Ends a horizontal drag of pill $P: saves where it is now as the manual position, then re-applies placement
     # (which keeps it clear of the notification area). Called with $script:Dragging already false.
+    # Managed (strip version 2): the drop point sets the pills' order, saved by the strip; no position is saved.
     param($P)
+    if ($P.Managed) {
+        [SolarityWidgets.Strip]::Dropped($P.Hwnd)
+        Write-Log 'placement: strip order saved'
+        Update-PillPlacement $P
+        return
+    }
     $r = Get-WinRect $P.Hwnd
     $script:Settings.placement = 'manual'; $script:Settings.x = $r.Left; $script:Settings.y = $r.Top
     Save-Settings
@@ -2316,6 +2630,7 @@ function Complete-Drag {
 function Remove-Pill {
     param($P)
     if ($script:CardOwner -eq $P) { $script:CardPinned = $false; Hide-Card; $script:CardOwner = $null }
+    try { [SolarityWidgets.Strip]::Leave($P.Hwnd) } catch { }
     try { $P.Win.Close() } catch { }
     [void]$script:Pills.Remove($P)
 }
@@ -2686,13 +3001,13 @@ function Set-SectionHeader {
 }
 
 function Set-CardLayout {
-    # Applies Get-CardLayout to the card: its width, height cap, 1 or 2 columns, limit rows per line and the
+    # Applies Get-CardLayout to the card: its fixed width and height, 1 or 2 columns, limit rows per line and the
     # chart size. 2 columns: hero, status, pace boxes and the pace breakdown left; limits and the chart right.
     param($Layout, $Window = $null)
     $script:CardLayout = $Layout
     $ui = $script:UI
-    if ($null -ne $Window) { $Window.Width = $Layout.width + 28; $Window.MaxHeight = $Layout.max_height + 28 }
-    $ui.Card.MaxHeight = $Layout.max_height
+    if ($null -ne $Window) { $Window.Width = $Layout.width + 28; $Window.MaxHeight = $Layout.height + 28 }
+    $ui.Card.Height = $Layout.height; $ui.Card.MaxHeight = $Layout.height
     $two = ($Layout.columns -eq 2)
     $ui.ColGap.Width = New-Object Windows.GridLength($(if ($two) { 28 } else { 0 }))
     $ui.ColRight.Width = $(if ($two) { New-Object Windows.GridLength(1, 'Star') } else { New-Object Windows.GridLength(0) })
@@ -3106,25 +3421,46 @@ function Update-View {
 # ---------------------------------------------------------------- hover card
 
 function Set-CardFit {
-    # Keeps the card within its height cap (90% of the work area): when everything does not fit, the pace
-    # breakdown (detail text) goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes,
-    # so the verdicts and every limit row always show in full.
+    # Fits the content to the card's fixed height (80% of the monitor). Too tall: the pace breakdown (detail text)
+    # goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes, so the verdicts and every
+    # limit row always show in full. In 2 columns the breakdown goes first only when its own (left) column is the
+    # taller one: when the chart's column overflows, a shorter chart fits it and the breakdown stays. Too short: the
+    # chart grows into the spare height (in 2 columns until its column matches the other one and then the card),
+    # so the space is used; what is still left sits at the bottom.
     $lay = $script:CardLayout
     if ($null -eq $lay) { return }
     $ui = $script:UI
     $ui.Chart.Height = $lay.chart_height
-    if ($ui.PaceDetails.Visibility -eq 'Visible' -and (Get-CardNeededHeight $lay) -gt $lay.max_height) { $ui.PaceDetails.Visibility = 'Collapsed' }
-    if ($ui.ChartPanel.Visibility -ne 'Visible' -or $null -eq $script:ChartInput) { [void](Get-CardNeededHeight $lay); return }
-    $over = (Get-CardNeededHeight $lay) - $lay.max_height
-    if ($over -le 0) { return }
-    # A shorter chart (never below 90 DIP) before none at all.
-    $h = [Math]::Floor($lay.chart_height - $over)
+    $chart = ($ui.ChartPanel.Visibility -eq 'Visible' -and $null -ne $script:ChartInput)
+    if ($ui.PaceDetails.Visibility -eq 'Visible' -and (Get-CardNeededHeight $lay) -gt $lay.height -and
+        (-not $chart -or $lay.columns -eq 1 -or $ui.LeftCol.DesiredSize.Height -ge $ui.RightCol.DesiredSize.Height)) { $ui.PaceDetails.Visibility = 'Collapsed' }
+    if (-not $chart) { [void](Get-CardNeededHeight $lay); return }
     $ci = $script:ChartInput
-    if ($h -ge $lay.chart_min_height) {
-        $script:ChartH = $h; $ui.Chart.Height = $h
+    $h = $lay.chart_height
+    for ($round = 0; $round -lt 2; $round++) {
+        for ($pass = 0; $pass -lt 3; $pass++) {
+            $over = (Get-CardNeededHeight $lay) - $lay.height
+            # In 2 columns the taller column sets the height: lr is how much taller the left one is than the chart's.
+            $lr = $(if ($lay.columns -eq 2) { $ui.LeftCol.DesiredSize.Height - $ui.RightCol.DesiredSize.Height } else { -1.0e9 })
+            if ($over -gt 0) {
+                if ($lr -ge 0) { break }                        # the chart's column is not the taller one: shrinking it cannot help
+                $step = -[Math]::Ceiling([Math]::Min($over, -$lr))
+            } else { $step = [Math]::Floor(-$over + [Math]::Max(0.0, $lr)) }
+            if ($step -eq 0) { break }
+            $h = $h + $step
+            if ($h -lt $lay.chart_min_height) { break }   # a shorter chart (never below 90 DIP) before none at all
+            $ui.Chart.Height = $h
+        }
+        if ($h -lt $lay.chart_min_height -or $ui.PaceDetails.Visibility -ne 'Visible') { break }
+        if ((Get-CardNeededHeight $lay) -le $lay.height + 0.5) { break }
+        $ui.PaceDetails.Visibility = 'Collapsed'           # its column is still too tall: the breakdown goes after all
+    }
+    if ($h -lt $lay.chart_min_height) { $ui.ChartPanel.Visibility = 'Collapsed' }
+    elseif ($h -ne $lay.chart_height) {
+        $script:ChartH = $h
         try { Update-Chart (Get-ChartGeometry $ci.window $ci.samples $ci.pace $ci.now ($script:ChartW - 2) $h) $ci.theme $ci.brush $ci.level }
         finally { $script:ChartH = $lay.chart_height }
-    } else { $ui.ChartPanel.Visibility = 'Collapsed' }
+    }
     [void](Get-CardNeededHeight $lay)
 }
 
@@ -3148,16 +3484,18 @@ function Get-CardNeededHeight {
 }
 
 function Update-CardSize {
-    # Sizes the card for the work area of the monitor the pill is on (physical pixels to DIP at that monitor's scale).
+    # Sizes the card for the monitor the pill is on: 80% x 80% of the full monitor, within its work area (physical
+    # pixels, turned into DIP at that monitor's scale).
     param($P)
     if ($null -eq $P -or $null -eq $script:CardHwnd) { return }
     $pr = Get-WinRect $P.Hwnd
+    $mr = [UsageWidget.Native]::MonitorRect($pr, $true)
     $wa = [UsageWidget.Native]::WorkRect($pr)
     $scale = [Windows.Media.VisualTreeHelper]::GetDpi($script:CardWindow).DpiScaleX
-    if ($scale -le 0 -or ($wa.Right - $wa.Left) -le 0) { return }
-    $lay = Get-CardLayout (($wa.Right - $wa.Left) / $scale) (($wa.Bottom - $wa.Top) / $scale)
+    if ($scale -le 0 -or ($wa.Right - $wa.Left) -le 0 -or ($mr.Right - $mr.Left) -le 0) { return }
+    $lay = Get-CardLayout ($mr.Right - $mr.Left) ($mr.Bottom - $mr.Top) ($wa.Right - $wa.Left) ($wa.Bottom - $wa.Top) $scale
     $old = $script:CardLayout
-    if ($null -ne $old -and $old.width -eq $lay.width -and $old.max_height -eq $lay.max_height) { return }
+    if ($null -ne $old -and $old.width -eq $lay.width -and $old.height -eq $lay.height) { return }
     Set-CardLayout $lay $script:CardWindow
 }
 
@@ -3330,6 +3668,7 @@ function Initialize-Menu {
 
 function Stop-Widget {
     foreach ($t in @($script:PollTimer, $script:TickTimer, $script:PlaceTimer, $script:RenderTimer, $script:HideTimer)) { if ($null -ne $t) { $t.Stop() } }
+    foreach ($p in @($script:Pills)) { try { [SolarityWidgets.Strip]::Leave($p.Hwnd) } catch { } }   # out of the strip's layout
     try { [SolarityWidgets.Strip]::Close() } catch { }   # give the strip's space back; another widget re-creates it
     if ($null -ne $script:Proc) { try { [void](Stop-ProcessTree $script:Proc.Id) } catch { } }
     try { [IO.File]::WriteAllText($script:ExitMarkerPath, 'Exit chosen in the menu') } catch { }   # the watchdog keeps it closed
@@ -3483,13 +3822,13 @@ function Invoke-Render {
         $script:UI = @{}
         foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
         $script:UI.CardTitle.Text = $script:WindowTitle
-        $lay = Get-CardLayout $script:RenderWorkArea[0] $script:RenderWorkArea[1]
+        $lay = Get-CardLayout $script:RenderMonitor[0] $script:RenderMonitor[1] $script:RenderWorkArea[0] $script:RenderWorkArea[1]
         Set-CardLayout $lay
         $cardRoot = $card.Content
         $card.Content = $null
         $cardHost = New-Object Windows.Controls.Grid
         $cardHost.Width = $lay.width + 28                                  # the card plus its shadow margin, as on screen
-        $cardHost.MaxHeight = $lay.max_height + 28
+        $cardHost.Height = $lay.height + 28                                # fixed: 80% of the monitor's height
         [void]$cardHost.Children.Add($cardRoot)
         $sizes = New-Object System.Collections.ArrayList
         $fonts = New-Object Windows.Media.FontFamily('Segoe UI Variable Text, Segoe UI')
@@ -3545,7 +3884,7 @@ function Invoke-Render {
                     $gapText = Get-RenderPaceGaps
                     $trimText = @(Get-RenderTrimmedTexts $cardHost | ForEach-Object { (' TRIMMED "{0}"' -f $_) }) -join ''
                     $need = Get-CardNeededHeight $lay
-                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of max {6} DIP, {7}{8}{9}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.max_height, $gapText, $(if ($need -gt $lay.max_height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
+                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of {6} DIP, {7}{8}{9}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.height, $gapText, $(if ($need -gt $lay.height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
                     $wall.Child = $null
                 }
             }

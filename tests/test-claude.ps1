@@ -251,6 +251,14 @@ Check 'Strip is 40 DIP (50px @125%) across the top of the monitor' ($sw.Left -eq
 $sw = [SolarityWidgets.Strip]::Wanted($mon, 96)
 Check 'Strip is 40px @100%' ($sw.Bottom -eq 40) $sw.Bottom
 Check 'Strip widget finds no strip window it did not create' ([SolarityWidgets.Strip]::Hosting -eq $false) ''
+# Strip version 2: the strip's host places every pill (pure helpers only: nothing here touches a live strip or HKCU)
+$sv = New-Object SolarityWidgets.Strip+RECT; $sv.Left = 0; $sv.Top = 0; $sv.Right = 3840; $sv.Bottom = 90
+Check 'strip v2: version 2, gap 6 DIP (14 px on a 90 px strip at 225%, 6 px at 100%)' ([SolarityWidgets.Strip]::Version -eq 2 -and [SolarityWidgets.Strip]::Gap(90) -eq 14 -and [SolarityWidgets.Strip]::Gap(40) -eq 6) ''
+$svAt = [SolarityWidgets.Strip]::Pack($sv, [int[]]@(200, 300, 100), [int[]]@(72, 72, 60))
+Check 'strip v2: pills packed right to left from the strip''s right edge, 1 gap apart, centred vertically' (('{0},{1}|{2},{3}|{4},{5}' -f $svAt[0][0], $svAt[0][1], $svAt[1][0], $svAt[1][1], $svAt[2][0], $svAt[2][1]) -eq '3626,9|3312,9|3198,15') ''
+$svDef = [SolarityWidgets.Strip]::ParseOrder($null); $svOwn = [SolarityWidgets.Strip]::ParseOrder(' CODEX, claude ,,codex,antigravity ')
+Check 'strip v2: claude, codex, antigravity sit in that order right to left by default; a saved Order is trimmed, lower case, each id once' ([SolarityWidgets.Strip]::Rank('claude', $svDef) -lt [SolarityWidgets.Strip]::Rank('codex', $svDef) -and [SolarityWidgets.Strip]::Rank('codex', $svDef) -lt [SolarityWidgets.Strip]::Rank('antigravity', $svDef) -and [SolarityWidgets.Strip]::Rank('antigravity', $svDef) -lt $svDef.Length -and ($svOwn -join ',') -eq 'codex,claude,antigravity') ($svDef -join ',')
+Check 'strip v2: a handle with no strip host is never managed' (-not [SolarityWidgets.Strip]::Managed([IntPtr]::Zero)) ''
 $now = [DateTime]::SpecifyKind([DateTime]'2026-11-12T12:00:00', 'Utc')
 $pw = [pscustomobject]@{ used = 61; window_seconds = 604800; resets_at = '2026-11-15T12:00:00Z' }
 Check 'Get-Left / Get-ResetText on Claude shape' ((Get-Left $pw) -eq 39 -and (Get-ResetText $pw.resets_at $now) -eq '3d 0h') ''
@@ -322,14 +330,19 @@ Check 'reset line: local day name and time, "Resets Sun 12:00 · in 3d 0h" (no b
 $rwFar = Format-ResetWhen '2026-11-19T12:00:00Z' $now
 Check 'reset time: day name within 6 days, day and date further out, empty if unknown' ((Format-ResetWhen '2026-11-15T12:00:00Z' $now) -eq $rlDay -and $rwFar -match '^\w{3} \d{1,2} \w{3}, \d\d:\d\d$' -and (Format-ResetWhen $null $now) -eq '') $rwFar
 
-# ---- card size rule: exactly 80% of the work area's width (no floor, margins kept), 90% of its height, 2 columns from 760
-$cl1 = Get-CardLayout 1536 912; $cl2 = Get-CardLayout 2560 1392; $cl3 = Get-CardLayout 900 600; $cl4 = Get-CardLayout 560 400
-Check 'card size: laptop 1536x912 -> 1229 wide (80%), max 820 tall, 2 columns, pace boxes stacked, pace breakdown shown' ($cl1.width -eq 1229 -and $cl1.max_height -eq 820 -and $cl1.columns -eq 2 -and $cl1.column_width -eq 577 -and $cl1.row_columns -eq 1 -and $cl1.pace_stacked -and $cl1.pace_details -and $cl1.chart_height -eq 170 -and $cl1.chart_min_height -eq 90) "$($cl1.width) $($cl1.max_height) $($cl1.columns) $($cl1.column_width)"
-Check 'card size: Dell 2560x1392 -> 2048 wide (80%), max 1252 tall, 2 columns, pace boxes and limit rows side by side' ($cl2.width -eq 2048 -and $cl2.max_height -eq 1252 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 987 -and $cl2.chart_width -eq 987 -and -not $cl2.pace_stacked -and $cl2.row_columns -eq 2 -and $cl2.pace_details -and $cl2.chart_height -eq 170) "$($cl2.width) $($cl2.max_height) $($cl2.columns) $($cl2.column_width)"
-$cl80 = @(1024, 1280, 1366, 1920, 3840 | Where-Object { (Get-CardLayout $_ 1000).width -ne [Math]::Round($_ * 0.8, [MidpointRounding]::AwayFromZero) })
-Check 'card size: exactly round(0.8 x work width) on common screens, no 600 DIP floor' ($cl80.Count -eq 0 -and $cl3.width -eq 720 -and $cl3.columns -eq 1 -and $cl3.row_columns -eq 2 -and -not $cl3.pace_details -and $cl4.width -eq 448 -and $cl4.max_height -eq 360 -and (Get-CardLayout 40 400).width -eq 8) "off=$($cl80 -join ',') $($cl3.width) $($cl4.width)"
-Check 'card size: 2 columns from 760 DIP (a 950 DIP work area)' ((Get-CardLayout 949 1000).columns -eq 1 -and (Get-CardLayout 950 1000).columns -eq 2) ''
-Check 'card fit: the chart is never shorter than 90 DIP' ($srcW -match 'if \(\$h -ge \$lay\.chart_min_height\)') ''
+# ---- card size rule: exactly 80% x 80% of the full monitor (physical px, round half away from zero), within the
+# work area less 16 DIP each side (80% never reaches it on a normal screen), fixed whatever the content; 2 columns from 760
+$cl1 = Get-CardLayout 1536 960 1536 872; $cl2 = Get-CardLayout 2560 1440 2560 1352; $cl3 = Get-CardLayout 900 600 900 600; $cl4 = Get-CardLayout 560 400 560 400
+Check 'card size: laptop monitor 1536x960 (work area 1536x872) -> exactly 1229 x 768, 2 columns, pace boxes stacked' ($cl1.width -eq 1229 -and $cl1.height -eq 768 -and $cl1.columns -eq 2 -and $cl1.column_width -eq 577 -and $cl1.row_columns -eq 1 -and $cl1.pace_stacked -and $cl1.pace_details -and $cl1.chart_height -eq 170 -and $cl1.chart_min_height -eq 90) "$($cl1.width) x $($cl1.height) $($cl1.columns) $($cl1.column_width)"
+Check 'card size: Dell monitor 2560x1440 (work area 2560x1352) -> exactly 2048 x 1152, pace boxes and limit rows side by side' ($cl2.width -eq 2048 -and $cl2.height -eq 1152 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 987 -and $cl2.chart_width -eq 987 -and -not $cl2.pace_stacked -and $cl2.row_columns -eq 2 -and $cl2.pace_details -and $cl2.chart_height -eq 170) "$($cl2.width) x $($cl2.height) $($cl2.columns) $($cl2.column_width)"
+$cl80 = @(@(1024, 768), @(1280, 720), @(1366, 768), @(1920, 1080), @(3840, 2160) | Where-Object { $l = Get-CardLayout $_[0] $_[1] $_[0] ($_[1] - 88); $l.width -ne [Math]::Round($_[0] * 0.8, [MidpointRounding]::AwayFromZero) -or $l.height -ne [Math]::Round($_[1] * 0.8, [MidpointRounding]::AwayFromZero) } | ForEach-Object { $_ -join 'x' })
+Check 'card size: exactly round(0.8 x monitor) both ways on common screens, no 600 DIP floor, work area less 32 DIP caps it' ($cl80.Count -eq 0 -and $cl3.width -eq 720 -and $cl3.height -eq 480 -and $cl3.columns -eq 1 -and $cl3.row_columns -eq 2 -and -not $cl3.pace_details -and $cl4.width -eq 448 -and $cl4.height -eq 320 -and (Get-CardLayout 40 400 40 400).width -eq 8 -and (Get-CardLayout 1536 960 1536 700).height -eq 668) "off=$($cl80 -join ',') $($cl3.width) $($cl4.width)"
+$cl225 = Get-CardLayout 3840 2400 3840 2190 2.25
+Check 'card size: 3840x2400 at 225% -> 3072 x 1920 px (1365.3 x 853.3 DIP): rounded in pixels, not in DIP' ([Math]::Round($cl225.width * 2.25) -eq 3072 -and [Math]::Round($cl225.height * 2.25) -eq 1920) "$($cl225.width) x $($cl225.height)"
+Check 'card size: 2 columns from 760 DIP (a 950 DIP monitor)' ((Get-CardLayout 949 1000 949 1000).columns -eq 1 -and (Get-CardLayout 950 1000 950 1000).columns -eq 2) ''
+Check 'card fit: the chart is never shorter than 90 DIP' ($srcW -match 'if \(\$h -lt \$lay\.chart_min_height\) \{ \$ui\.ChartPanel\.Visibility = ''Collapsed'' \}') ''
+Check 'card fit: fixed height (Card.Height, not a cap) and the chart grows into spare height' ($srcW -match '\$ui\.Card\.Height = \$Layout\.height' -and $srcW -match '\$step = \[Math\]::Floor\(-\$over \+ \[Math\]::Max\(0\.0, \$lr\)\)') ''
+Check 'card: never clickable (IsHitTestVisible False), so no click area can lie outside it' ($script:CardXaml -match 'IsHitTestVisible="False"' -and $srcW -notmatch 'CardWindow\.IsHitTestVisible\s*=\s*\$true') ''
 
 # ---- accent text: every product accent stays readable on both themes (>= 4.5:1), never pink
 $acOk = $true; $acInfo = @()
@@ -709,6 +722,29 @@ $otherR = New-Object UsageWidget.RECT; $otherR.Left = 1536; $otherR.Top = 816; $
 Check 'taskbar click: a taskbar raised over a pill is detected' ([UsageWidget.Native]::TaskbarCovers([string[]]@('#32768', 'Shell_TrayWnd'), [UsageWidget.RECT[]]@($menuR, $barR), $pillR)) ''
 Check 'taskbar click: menus over a pill and other monitors'' taskbars are left alone' (-not [UsageWidget.Native]::TaskbarCovers([string[]]@('#32768', 'Shell_SecondaryTrayWnd'), [UsageWidget.RECT[]]@($menuR, $otherR), $pillR)) ''
 Check 'full screen: a game, video or the lock screen still hides them' (-not [UsageWidget.Native]::IsShellSurface('UnityWndClass', 'game') -and -not [UsageWidget.Native]::IsShellSurface('Chrome_WidgetWin_1', 'chrome') -and -not [UsageWidget.Native]::IsShellSurface('Windows.UI.Core.CoreWindow', 'LockApp')) ''
+# Strip version 2 placement: managed (main pill on a version 2 strip) -> Strip.Keep, never its own slot code;
+# otherwise the old placement. Get-KeptPosition and Get-TargetPosition are stubs here (no live strip is touched).
+foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-PillSpot', 'Test-PillManaged' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
+$script:KeepCalls = 0; $script:TargetCalls = 0; $script:OnStrip = $true
+function Get-KeptPosition { param($P, [int]$W, [int]$H) $script:KeepCalls++; return @{ x = 3000; y = 20; mode = 'strip'; note = $null } }
+function Get-TargetPosition { param($P, [int]$W, [int]$H) $script:TargetCalls++; return @{ x = 1200; y = 830; mode = 'tray'; note = $null } }
+function Test-StripBar { param([IntPtr]$Bar) return $script:OnStrip }
+$psM = Get-PillSpot @{ Managed = $true; Primary = $true; Hwnd = [IntPtr]::Zero } 160 48
+$kc = $script:KeepCalls; $tc = $script:TargetCalls
+Check 'strip v2: a managed pill asks Strip.Keep for its spot and never runs its own slot code' ($kc -eq 1 -and $tc -eq 0 -and $psM.mode -eq 'strip' -and $psM.x -eq 3000) "keep=$kc target=$tc"
+$psU = Get-PillSpot @{ Managed = $false; Primary = $true; Hwnd = [IntPtr]::Zero } 160 48
+Check 'strip v2: a pill that is not managed keeps its own placement (taskbar, v1 strip)' ($script:KeepCalls -eq 1 -and $script:TargetCalls -eq 1 -and $psU.mode -eq 'tray') "keep=$($script:KeepCalls) target=$($script:TargetCalls)"
+$tm1 = Test-PillManaged @{ Primary = $false; Bar = [IntPtr]1 }
+$script:OnStrip = $false; $tm2 = Test-PillManaged @{ Primary = $true; Bar = [IntPtr]1 }
+$script:OnStrip = $true; $tm3 = Test-PillManaged @{ Primary = $true; Bar = [IntPtr]::Zero }
+Check 'strip v2: pills on other taskbars, on the taskbar, or without a version 2 host are not managed' (-not $tm1 -and -not $tm2 -and -not $tm3) "$tm1 $tm2 $tm3"
+Remove-Item function:Get-KeptPosition, function:Get-TargetPosition, function:Test-StripBar
+$upSrc = ($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Update-PillPlacement', 'Complete-Drag', 'Remove-Pill', 'Stop-Widget', 'New-Pill' }, $true) | ForEach-Object { $_.Extent.Text }) -join "`n"
+Check 'strip v2: the main pill joins with its product id, leaves otherwise; managed it is only raised (NOMOVE), never moved to its own slot' ($upSrc -match 'Strip\]::Join\(\$P\.Hwnd, \$script:ProductKey\) \} else \{ \[SolarityWidgets\.Strip\]::Leave\(\$P\.Hwnd\)' -and $upSrc -match '\$t = Get-PillSpot \$P \$w \$h' -and $upSrc -match 'SetWindowPos\(\$P\.Hwnd, \[IntPtr\]\(-1\), 0, 0, 0, 0, 0x13\)') ''
+Check 'strip v2: a drag tells the host (Dragging), a managed drop saves the order (Dropped) and no position' ($upSrc -match 'pill\.Managed\) \{ \[SolarityWidgets\.Strip\]::Dragging\(' -and $upSrc -match '(?s)if \(\$P\.Managed\) \{\s+\[SolarityWidgets\.Strip\]::Dropped\(\$P\.Hwnd\).*?return\s+\}\s+\$r = Get-WinRect \$P\.Hwnd\s+\$script:Settings\.placement = ''manual''') ''
+Check 'strip v2: a removed pill and Exit leave the host''s layout' ($upSrc -match 'Remove-Pill[\s\S]*Strip\]::Leave\(\$P\.Hwnd\)' -and $upSrc -match 'foreach \(\$p in @\(\$script:Pills\)\) \{ try \{ \[SolarityWidgets\.Strip\]::Leave\(\$p\.Hwnd\)') ''
+$syncSrc = [IO.File]::ReadAllText((Join-Path (Split-Path $Dir) 'tools\sync.ps1'))
+Check 'strip v2: the 3 widgets join as claude, codex and antigravity (their ProductKey)' ($src1 -match "\`$script:ProductKey\s+=\s+'claude'" -and $syncSrc -match "\`$script:ProductKey\s+=\s+'codex'" -and $syncSrc -match "\`$script:ProductKey\s+=\s+'antigravity'") ''
 
 # ---- no reading: the pill says why and that it retries, never a bare "unavailable"
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-NoReadingText' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
@@ -767,25 +803,25 @@ foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dar
     $pth = Join-Path $rdOut $n
     if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $rdDims[$n] = @($im.Width, $im.Height) } finally { $im.Dispose() } }
 }
-$okDims = $rdDims.Count -eq 5 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1229 -and $rdDims['card-dark-details-125.png'][0] -in 1586, 1587 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
-Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1229 DIP at 100% (80% of a 1536x912 work area; the PNG adds 28 shadow + 12 wallpaper) and 1587 px at 125%, compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+$okDims = $rdDims.Count -eq 5 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1229 -and $rdDims['card-light-sample-100.png'][1] - 40 -eq 768 -and $rdDims['card-dark-details-125.png'][0] -in 1586, 1587 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
+Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1229 x 768 DIP at 100% (80% x 80% of a 1536x960 monitor; the PNG adds 28 shadow + 12 wallpaper) and 1587 px at 125%, compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
 $rdSizes = $(if (Test-Path (Join-Path $rdOut 'card-sizes.txt')) { @(Get-Content (Join-Path $rdOut 'card-sizes.txt')) } else { @() })
-Check '--render: card-sizes.txt lists 16 cards, none clipped' ($rdSizes.Count -eq 16 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')
+Check '--render: card-sizes.txt lists 16 cards, every one exactly 1229 x 768 DIP (short and long content alike), none clipped' ($rdSizes.Count -eq 16 -and @($rdSizes | Where-Object { $_ -match ': 1229 x 768 DIP,' }).Count -eq 16 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')
 $rdWide = Join-Path $Root 'render-wide'
-try { $env:LOCALAPPDATA = $rdLad; [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdWide --work-area 2560x1392 --scales 100,150 2>&1) } finally { $env:LOCALAPPDATA = $saveLad }
+try { $env:LOCALAPPDATA = $rdLad; [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdWide --monitor 2560x1440 --work-area 2560x1352 --scales 100,150 2>&1) } finally { $env:LOCALAPPDATA = $saveLad }
 $rdW = @(Get-Content (Join-Path $rdWide 'card-sizes.txt') -ErrorAction SilentlyContinue)
 $rdWpx = @(foreach ($n in 'card-dark-sample-100.png', 'card-dark-sample-150.png') { $pth = Join-Path $rdWide $n; $(if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $im.Width } finally { $im.Dispose() } } else { 0 }) })
-Check '--render --work-area 2560x1392 --scales 100,150: 2048 DIP measured at 100% (80%), 2 columns, 3132 px at 150%, none clipped' ((Test-Path (Join-Path $rdWide 'card-light-stale-100.png')) -and $rdWpx[0] - 40 -eq 2048 -and $rdWpx[1] -eq 3132 -and @($rdW | Where-Object { $_ -match '2048 x .* 2 column' }).Count -eq 16 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$($rdWpx -join ','); $($rdW -join '; ')"
+Check '--render --monitor 2560x1440 --scales 100,150: 2048 x 1152 DIP (80% x 80%) on all 16 cards, 2 columns, 3132 px at 150%, none clipped' ((Test-Path (Join-Path $rdWide 'card-light-stale-100.png')) -and $rdWpx[0] - 40 -eq 2048 -and $rdWpx[1] -eq 3132 -and @($rdW | Where-Object { $_ -match '2048 x 1152 DIP, 2 column' }).Count -eq 16 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$($rdWpx -join ','); $($rdW -join '; ')"
 # Pace breakdown: a blank line between rows (the next row starts at least 1.8 lines below the previous row's last
 # line), still shown on the laptop card for the fixtures that have one, and no text cut with an ellipsis.
 $rdAll = @($rdSizes) + @($rdW)
 $rdGapBad = @($rdAll | Where-Object { $_ -match 'closest ([\d.]+) x line height' -and [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) -lt 1.8 })
 $rdGapN = @($rdAll | Where-Object { $_ -match 'closest [\d.]+ x line height' }).Count
-Check '--render: pace breakdown rows 1 blank line apart (>= 1.8 x line height top to top) at 1536x912 and 2560x1392' ($rdAll.Count -eq 32 -and $rdGapN -ge 16 -and $rdGapBad.Count -eq 0) "rows checked on $rdGapN cards; bad: $($rdGapBad -join '; ')"
+Check '--render: pace breakdown rows 1 blank line apart (>= 1.8 x line height top to top) at 1536x960 and 2560x1440' ($rdAll.Count -eq 32 -and $rdGapN -ge 16 -and $rdGapBad.Count -eq 0) "rows checked on $rdGapN cards; bad: $($rdGapBad -join '; ')"
 $rdShown = @(foreach ($k in 'sample', 'heavy', 'details', 'snoozed') { foreach ($th in 'dark', 'light') { @($rdSizes | Where-Object { $_ -match "^card-$th-$k`: .*pace rows ([2-9]|\d\d)" }).Count } })
-Check '--render: the laptop card (1536x912) still shows the pace breakdown for sample, heavy, details and snoozed' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
+Check '--render: the laptop card (1536x960, 768 DIP tall) still shows the pace breakdown for sample, heavy, details and snoozed (the chart gives way first)' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
 $rdTrim = @($rdAll | Where-Object { $_ -match 'TRIMMED' })
-Check '--render: no text on the card cut with an ellipsis at 1536x912 or 2560x1392' ($rdTrim.Count -eq 0) ($rdTrim -join '; ')
+Check '--render: no text on the card cut with an ellipsis at 1536x960 or 2560x1440' ($rdTrim.Count -eq 0) ($rdTrim -join '; ')
 # The big share-used number: WPF draws nothing above 48 px in Display text mode, so the 56 px hero must use Ideal;
 # count its colour (the sample's green, 42% used) in the card's top band, above the progress bars.
 Add-Type -AssemblyName System.Drawing
