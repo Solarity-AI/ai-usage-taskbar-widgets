@@ -322,12 +322,13 @@ Check 'reset line: local day name and time, "Resets Sun 12:00 · in 3d 0h" (no b
 $rwFar = Format-ResetWhen '2026-11-19T12:00:00Z' $now
 Check 'reset time: day name within 6 days, day and date further out, empty if unknown' ((Format-ResetWhen '2026-11-15T12:00:00Z' $now) -eq $rlDay -and $rwFar -match '^\w{3} \d{1,2} \w{3}, \d\d:\d\d$' -and (Format-ResetWhen $null $now) -eq '') $rwFar
 
-# ---- card size rule: half the work area's width (600 DIP floor, margins kept), 90% of its height, 2 columns from 760
-$cl1 = Get-CardLayout 1536 912; $cl2 = Get-CardLayout 2560 1392; $cl3 = Get-CardLayout 1024 700; $cl4 = Get-CardLayout 560 400
-Check 'card size: laptop 1536x912 -> 768 wide, max 820 tall, 2 columns, pace boxes stacked, pace breakdown shown' ($cl1.width -eq 768 -and $cl1.max_height -eq 820 -and $cl1.columns -eq 2 -and $cl1.column_width -eq 347 -and $cl1.row_columns -eq 1 -and $cl1.pace_stacked -and $cl1.pace_details -and $cl1.chart_height -eq 130 -and $cl1.chart_min_height -eq 90) "$($cl1.width) $($cl1.max_height) $($cl1.columns) $($cl1.column_width)"
-Check 'card size: Dell 2560x1392 -> 1280 wide, max 1252 tall, 2 columns' ($cl2.width -eq 1280 -and $cl2.max_height -eq 1252 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 603 -and $cl2.chart_width -eq 603 -and -not $cl2.pace_stacked -and $cl2.pace_details -and $cl2.chart_height -eq 170) "$($cl2.width) $($cl2.max_height) $($cl2.columns) $($cl2.column_width)"
-Check 'card size: 600 DIP floor on a small screen, never wider than the work area minus margins' ($cl3.width -eq 600 -and $cl3.columns -eq 1 -and $cl3.row_columns -eq 1 -and -not $cl3.pace_details -and $cl4.width -eq 528 -and $cl4.max_height -eq 360) "$($cl3.width) $($cl4.width)"
-Check 'card size: 2 columns from 760 DIP' ((Get-CardLayout 1518 1000).columns -eq 1 -and (Get-CardLayout 1520 1000).columns -eq 2) ''
+# ---- card size rule: exactly 80% of the work area's width (no floor, margins kept), 90% of its height, 2 columns from 760
+$cl1 = Get-CardLayout 1536 912; $cl2 = Get-CardLayout 2560 1392; $cl3 = Get-CardLayout 900 600; $cl4 = Get-CardLayout 560 400
+Check 'card size: laptop 1536x912 -> 1229 wide (80%), max 820 tall, 2 columns, pace boxes stacked, pace breakdown shown' ($cl1.width -eq 1229 -and $cl1.max_height -eq 820 -and $cl1.columns -eq 2 -and $cl1.column_width -eq 577 -and $cl1.row_columns -eq 1 -and $cl1.pace_stacked -and $cl1.pace_details -and $cl1.chart_height -eq 170 -and $cl1.chart_min_height -eq 90) "$($cl1.width) $($cl1.max_height) $($cl1.columns) $($cl1.column_width)"
+Check 'card size: Dell 2560x1392 -> 2048 wide (80%), max 1252 tall, 2 columns, pace boxes and limit rows side by side' ($cl2.width -eq 2048 -and $cl2.max_height -eq 1252 -and $cl2.columns -eq 2 -and $cl2.column_width -eq 987 -and $cl2.chart_width -eq 987 -and -not $cl2.pace_stacked -and $cl2.row_columns -eq 2 -and $cl2.pace_details -and $cl2.chart_height -eq 170) "$($cl2.width) $($cl2.max_height) $($cl2.columns) $($cl2.column_width)"
+$cl80 = @(1024, 1280, 1366, 1920, 3840 | Where-Object { (Get-CardLayout $_ 1000).width -ne [Math]::Round($_ * 0.8, [MidpointRounding]::AwayFromZero) })
+Check 'card size: exactly round(0.8 x work width) on common screens, no 600 DIP floor' ($cl80.Count -eq 0 -and $cl3.width -eq 720 -and $cl3.columns -eq 1 -and $cl3.row_columns -eq 2 -and -not $cl3.pace_details -and $cl4.width -eq 448 -and $cl4.max_height -eq 360 -and (Get-CardLayout 40 400).width -eq 8) "off=$($cl80 -join ',') $($cl3.width) $($cl4.width)"
+Check 'card size: 2 columns from 760 DIP (a 950 DIP work area)' ((Get-CardLayout 949 1000).columns -eq 1 -and (Get-CardLayout 950 1000).columns -eq 2) ''
 Check 'card fit: the chart is never shorter than 90 DIP' ($srcW -match 'if \(\$h -ge \$lay\.chart_min_height\)') ''
 
 # ---- accent text: every product accent stays readable on both themes (>= 4.5:1), never pink
@@ -756,26 +757,35 @@ Remove-Item function:Update-Placement
 # ---- --render: PNGs of every fixture, nothing written to the real widget folder
 $rdOut = Join-Path $Root 'render'; $rdLad = Join-Path $Root 'render-lad'; [void](New-Item -ItemType Directory -Path $rdLad -Force)
 $saveLad = $env:LOCALAPPDATA
-try { $env:LOCALAPPDATA = $rdLad; $rdText = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdOut 2>&1; $rdExit = $LASTEXITCODE } finally { $env:LOCALAPPDATA = $saveLad }
+try { $env:LOCALAPPDATA = $rdLad; $rdText = & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdOut --scales 100,125 2>&1; $rdExit = $LASTEXITCODE } finally { $env:LOCALAPPDATA = $saveLad }
 $rdPngs = @(Get-ChildItem -Path $rdOut -Filter *.png -ErrorAction SilentlyContinue)
 $rdTxt = $(if (Test-Path (Join-Path $rdOut 'render.txt')) { (Get-Content (Join-Path $rdOut 'render.txt') -Raw).Trim() } else { '' })
-Check '--render: 56 PNGs (pill x3 scales and card per fixture, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 56 -and $rdTxt -eq '56 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $rdText"
+Check '--render --scales 100,125: 72 PNGs (pill x3 scales and card x2 scales per fixture, both themes) and render.txt' ($rdExit -eq 0 -and $rdPngs.Count -eq 72 -and $rdTxt -eq '72 images') "exit=$rdExit pngs=$($rdPngs.Count) txt=$rdTxt $rdText"
 Add-Type -AssemblyName System.Drawing
 $rdDims = @{}
-foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dark-details-125.png', 'pill-dark-compact-100.png') {
+foreach ($n in 'pill-dark-sample-100.png', 'pill-light-heavy-200.png', 'card-dark-details-125.png', 'card-light-sample-100.png', 'pill-dark-compact-100.png') {
     $pth = Join-Path $rdOut $n
     if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $rdDims[$n] = @($im.Width, $im.Height) } finally { $im.Dispose() } }
 }
-$okDims = $rdDims.Count -eq 4 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-dark-details-125.png'][0] -in 1010, 1011 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
-Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1010 px wide at 125% (768 DIP on a 1536x912 work area), compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
+$okDims = $rdDims.Count -eq 5 -and $rdDims['pill-dark-sample-100.png'][1] -eq 48 -and $rdDims['pill-light-heavy-200.png'][1] -eq 96 -and $rdDims['card-light-sample-100.png'][0] - 40 -eq 1229 -and $rdDims['card-dark-details-125.png'][0] -in 1586, 1587 -and $rdDims['pill-dark-compact-100.png'][0] -lt $rdDims['pill-dark-sample-100.png'][0]
+Check '--render: pill strip 48 px tall at 100% and 96 at 200%, card 1229 DIP at 100% (80% of a 1536x912 work area; the PNG adds 28 shadow + 12 wallpaper) and 1587 px at 125%, compact pill narrower' $okDims (($rdDims.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value -join 'x')" }) -join '; ')
 $rdSizes = $(if (Test-Path (Join-Path $rdOut 'card-sizes.txt')) { @(Get-Content (Join-Path $rdOut 'card-sizes.txt')) } else { @() })
 Check '--render: card-sizes.txt lists 16 cards, none clipped' ($rdSizes.Count -eq 16 -and @($rdSizes | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) ($rdSizes -join '; ')
 $rdWide = Join-Path $Root 'render-wide'
 try { $env:LOCALAPPDATA = $rdLad; [void](& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $Widget --render $rdWide --work-area 2560x1392 --scales 100,150 2>&1) } finally { $env:LOCALAPPDATA = $saveLad }
 $rdW = @(Get-Content (Join-Path $rdWide 'card-sizes.txt') -ErrorAction SilentlyContinue)
-$rdW150 = Join-Path $rdWide 'card-dark-sample-150.png'
-$rdWpx = $(if (Test-Path $rdW150) { $im = [Drawing.Image]::FromFile($rdW150); try { $im.Width } finally { $im.Dispose() } } else { 0 })
-Check '--render --work-area 2560x1392 --scales 100,150: 1280 DIP, 2 columns, 1980 px at 150%, none clipped' ((Test-Path (Join-Path $rdWide 'card-light-stale-100.png')) -and $rdWpx -eq 1980 -and @($rdW | Where-Object { $_ -match '1280 x .* 2 column' }).Count -eq 16 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$rdWpx; $($rdW -join '; ')"
+$rdWpx = @(foreach ($n in 'card-dark-sample-100.png', 'card-dark-sample-150.png') { $pth = Join-Path $rdWide $n; $(if (Test-Path $pth) { $im = [Drawing.Image]::FromFile($pth); try { $im.Width } finally { $im.Dispose() } } else { 0 }) })
+Check '--render --work-area 2560x1392 --scales 100,150: 2048 DIP measured at 100% (80%), 2 columns, 3132 px at 150%, none clipped' ((Test-Path (Join-Path $rdWide 'card-light-stale-100.png')) -and $rdWpx[0] - 40 -eq 2048 -and $rdWpx[1] -eq 3132 -and @($rdW | Where-Object { $_ -match '2048 x .* 2 column' }).Count -eq 16 -and @($rdW | Where-Object { $_ -match 'CLIPPED' }).Count -eq 0) "px=$($rdWpx -join ','); $($rdW -join '; ')"
+# Pace breakdown: a blank line between rows (the next row starts at least 1.8 lines below the previous row's last
+# line), still shown on the laptop card for the fixtures that have one, and no text cut with an ellipsis.
+$rdAll = @($rdSizes) + @($rdW)
+$rdGapBad = @($rdAll | Where-Object { $_ -match 'closest ([\d.]+) x line height' -and [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) -lt 1.8 })
+$rdGapN = @($rdAll | Where-Object { $_ -match 'closest [\d.]+ x line height' }).Count
+Check '--render: pace breakdown rows 1 blank line apart (>= 1.8 x line height top to top) at 1536x912 and 2560x1392' ($rdAll.Count -eq 32 -and $rdGapN -ge 16 -and $rdGapBad.Count -eq 0) "rows checked on $rdGapN cards; bad: $($rdGapBad -join '; ')"
+$rdShown = @(foreach ($k in 'sample', 'heavy', 'details', 'snoozed') { foreach ($th in 'dark', 'light') { @($rdSizes | Where-Object { $_ -match "^card-$th-$k`: .*pace rows ([2-9]|\d\d)" }).Count } })
+Check '--render: the laptop card (1536x912) still shows the pace breakdown for sample, heavy, details and snoozed' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
+$rdTrim = @($rdAll | Where-Object { $_ -match 'TRIMMED' })
+Check '--render: no text on the card cut with an ellipsis at 1536x912 or 2560x1392' ($rdTrim.Count -eq 0) ($rdTrim -join '; ')
 Check '--render: nothing written to the widget folder in LOCALAPPDATA' (@(Get-ChildItem -Path $rdLad -Force).Count -eq 0) ''
 
 # ---- --probe: 1 collector run with its diagnostics, as JSON

@@ -311,22 +311,23 @@ function Format-ResetLine {
 }
 
 function Get-CardLayout {
-    # The hover card's size from the work area (DIP) of the monitor the pill is on: half its width (at least
-    # 600 DIP, never wider than the work area minus 16 DIP each side), at most 90% of its height; 2 columns from
-    # 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's padding (22 each side) and border (1 each
-    # side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to a line when a column is at least 640 DIP
-    # wide; the 2 pace boxes sit side by side when their column is at least 560 DIP wide, else one above the other.
-    # In 2 columns the pace breakdown fills the left column under the pace boxes.
+    # The hover card's size from the work area (DIP) of the monitor the pill is on: exactly 80% of its width
+    # (never wider than the work area minus 16 DIP each side, which 80% never reaches), at most 90% of its height;
+    # 2 columns from 760 DIP (a 1536-DIP laptop screen gets 2). Inner widths: the card's padding (22 each side) and
+    # border (1 each side) come off, and 2 columns are 28 DIP apart. Limit rows sit 2 to a line when a column is at
+    # least 640 DIP wide; the 2 pace boxes sit side by side when their column is at least 760 DIP wide (each box
+    # then fits its longest label and status uncut), else one above the other. In 2 columns the pace breakdown
+    # fills the left column under the pace boxes.
     param([double]$WorkW, [double]$WorkH)
-    $w = [Math]::Round($WorkW * 0.5)
-    $w = [Math]::Min([Math]::Max(600.0, $w), [Math]::Max(0.0, $WorkW - 32.0))
+    $w = [Math]::Round($WorkW * 0.8, [MidpointRounding]::AwayFromZero)
+    $w = [Math]::Min($w, [Math]::Max(0.0, $WorkW - 32.0))
     $cols = $(if ($w -ge 760) { 2 } else { 1 })
     $inner = $w - 46.0
     $colW = $(if ($cols -eq 2) { [Math]::Floor(($inner - 28.0) / 2.0) } else { $inner })
     return [pscustomobject]@{
         width = $w; max_height = [Math]::Floor($WorkH * 0.9); columns = $cols; column_width = $colW
         row_columns = $(if ($colW -ge 640) { 2 } else { 1 })
-        pace_stacked = ($colW -lt 560); pace_details = ($cols -eq 2)
+        pace_stacked = ($colW -lt 760); pace_details = ($cols -eq 2)
         chart_width = $colW; chart_height = $(if ($colW -ge 560) { 170.0 } else { 130.0 }); chart_min_height = 90.0
     }
 }
@@ -3071,9 +3072,14 @@ function Update-View {
         if ($showDetails -and $null -ne $weekly) {
             $view = Get-PaceView $wp $sp $now $budget
             if ($null -ne $view) {
-                foreach ($line in $view.lines) { $tb = New-TextBlock $line 15 $T.dimB; $tb.Margin = '0,4,0,0'; [void]$ui.PaceLines.Children.Add($tb) }
+                # A blank line (20 DIP, one line of 15 DIP text) between every line of the breakdown, so each reads on its own.
+                foreach ($line in $view.lines) {
+                    $tb = New-TextBlock $line 15 $T.dimB
+                    $tb.Margin = $(if ($ui.PaceLines.Children.Count -eq 0) { '0,4,0,0' } else { '0,20,0,0' })
+                    [void]$ui.PaceLines.Children.Add($tb)
+                }
                 $note = New-TextBlock 'Estimates from readings on this PC; not an official forecast.' 14.7 $T.dimB
-                $note.Margin = '0,8,0,0'; $note.Opacity = 0.8
+                $note.Margin = '0,20,0,0'; $note.Opacity = 0.8
                 [void]$ui.PaceLines.Children.Add($note)
             }
             $ui.PaceDetails.Visibility = $(if ($ui.PaceLines.Children.Count -gt 0) { 'Visible' } else { 'Collapsed' })
@@ -3416,9 +3422,53 @@ function Save-RenderPng {
     try { $enc.Save($fs) } finally { $fs.Dispose() }
 }
 
+function Get-RenderPaceGaps {
+    # For card-sizes.txt: "pace rows N, closest R x line height", where R is the smallest distance from the last
+    # text line of a pace breakdown row to the top of the next row, in lines of its 15 DIP text (a blank line
+    # between rows makes it about 2). "pace rows 0" when the card shows no breakdown.
+    $ui = $script:UI
+    $rows = @($ui.PaceLines.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.FontSize -eq 15 })
+    if ($ui.PaceDetails.Visibility -ne 'Visible' -or $rows.Count -eq 0) { return 'pace rows 0' }
+    $probe = New-TextBlock 'Ag' 15 $rows[0].Foreground
+    $probe.FontFamily = $rows[0].FontFamily
+    $probe.Measure((New-Object Windows.Size([double]::PositiveInfinity, [double]::PositiveInfinity)))
+    $lh = $probe.DesiredSize.Height
+    $min = $null
+    for ($i = 1; $i -lt $rows.Count; $i++) {
+        $prevLastLineTop = $rows[$i - 1].TranslatePoint((New-Object Windows.Point(0, 0)), $ui.PaceLines).Y + $rows[$i - 1].ActualHeight - $lh
+        $top = $rows[$i].TranslatePoint((New-Object Windows.Point(0, 0)), $ui.PaceLines).Y
+        $r = ($top - $prevLastLineTop) / $lh
+        if ($null -eq $min -or $r -lt $min) { $min = $r }
+    }
+    if ($null -eq $min) { return ('pace rows {0}' -f $rows.Count) }
+    return ('pace rows {0}, closest {1} x line height' -f $rows.Count, [Math]::Round($min, 2).ToString('0.00', $script:Inv))
+}
+
+function Get-RenderTrimmedTexts {
+    # For card-sizes.txt: the text of every shown TextBlock under Root that is cut with an ellipsis.
+    param($Root)
+    $out = New-Object System.Collections.ArrayList
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($Root)
+    while ($stack.Count -gt 0) {
+        $e = $stack.Pop()
+        if ($e -is [Windows.UIElement] -and $e.Visibility -ne 'Visible') { continue }   # off screen: IsVisible is always false
+        if ($e -is [Windows.Controls.TextBlock] -and $e.TextTrimming -ne 'None' -and $e.ActualWidth -gt 0 -and $e.Text) {
+            $tf = New-Object Windows.Media.Typeface($e.FontFamily, $e.FontStyle, $e.FontWeight, $e.FontStretch)
+            $ft = New-Object Windows.Media.FormattedText($e.Text, $script:Inv, 'LeftToRight', $tf, $e.FontSize, $e.Foreground, 1.0)
+            if ($ft.WidthIncludingTrailingWhitespace -gt $e.ActualWidth + 0.5) { [void]$out.Add($e.Text) }
+        }
+        if ($e -is [Windows.Media.Visual]) {
+            for ($i = 0; $i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($e); $i++) { $stack.Push([Windows.Media.VisualTreeHelper]::GetChild($e, $i)) }
+        }
+    }
+    return $out.ToArray()
+}
+
 function Invoke-Render {
     # --render <folder>: pill-{theme}-{kind}-{100|150|200}.png on a taskbar-coloured strip and
-    # card-{theme}-{kind}-125.png on a wallpaper gradient for each fixture, plus render.txt ("N images").
+    # card-{theme}-{kind}-125.png on a wallpaper gradient for each fixture, plus render.txt ("N images") and
+    # card-sizes.txt (each card's size, its pace breakdown's row gap, and any text cut with an ellipsis).
     # Exit 0, or 1 when a render failed (the reason goes to stderr).
     param([string]$Dir)
     try {
@@ -3492,8 +3542,10 @@ function Invoke-Render {
                         Save-RenderPng $wall (Join-Path $Dir ('card-{0}-{1}-{2}.png' -f $theme, $j.name, $cs)) ($cs / 100.0)
                         $count++
                     }
+                    $gapText = Get-RenderPaceGaps
+                    $trimText = @(Get-RenderTrimmedTexts $cardHost | ForEach-Object { (' TRIMMED "{0}"' -f $_) }) -join ''
                     $need = Get-CardNeededHeight $lay
-                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of max {6} DIP{7}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.max_height, $(if ($need -gt $lay.max_height + 0.5) { ' CLIPPED' } else { '' })))
+                    [void]$sizes.Add(('card-{0}-{1}: {2} x {3} DIP, {4} column(s), content {5} of max {6} DIP, {7}{8}{9}' -f $theme, $j.name, $lay.width, [Math]::Round($script:UI.Card.ActualHeight), $lay.columns, [Math]::Round($need), $lay.max_height, $gapText, $(if ($need -gt $lay.max_height + 0.5) { ' CLIPPED' } else { '' }), $trimText))
                     $wall.Child = $null
                 }
             }
