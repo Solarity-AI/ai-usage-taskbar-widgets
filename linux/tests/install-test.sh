@@ -38,12 +38,12 @@ fake "" 1 41.0
 out=$(run)
 check "GNOME 41 is refused" "$out" "too old"
 
-# TC-124: GNOME refuses an extension whose metadata doesn't list its version; don't claim success there.
+# TC-305: GNOME refuses an extension whose metadata doesn't list its version; don't claim success there.
 fake "" 0 50.1
 out=$(run)
 check "GNOME newer than metadata is refused" "$out" "newer than this AI Usage version supports"
 
-# TC-29: GNOME keeps the module it loaded in every state after a disable (INACTIVE on 45+, DISABLED on 42-44).
+# TC-306: GNOME keeps the module it loaded in every state after a disable (INACTIVE on 45+, DISABLED on 42-44).
 for st in INACTIVE DISABLED ERROR; do
   fake "$st" 0 46.2
   out=$(run)
@@ -60,7 +60,7 @@ run >/dev/null
 check "QA-12 a failed conversion keeps the installed copy" "$(cat "$ext/extension.js" 2>/dev/null)" "^import GLib from"
 rm -f "$tmp/bin/gjs"
 
-# TC-143: uninstall takes the uuid out of the enabled list that install.sh may have written.
+# TC-307: uninstall takes the uuid out of the enabled list that install.sh may have written.
 echo "['other-extension@example.test', 'aiusage@solarity-ai']" > "$tmp/gsettings.txt"
 HOME=$tmp XDG_DATA_HOME=$tmp/share PATH="$tmp/bin:$PATH" sh "$here/uninstall.sh" >/dev/null 2>&1
 check "uninstall keeps other extensions only" "$(cat "$tmp/gsettings.txt")" "^\['other-extension@example.test'\]$"
