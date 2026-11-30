@@ -819,7 +819,7 @@ $rdGapBad = @($rdAll | Where-Object { $_ -match 'closest ([\d.]+) x line height'
 $rdGapN = @($rdAll | Where-Object { $_ -match 'closest [\d.]+ x line height' }).Count
 Check '--render: pace breakdown rows 1 blank line apart (>= 1.8 x line height top to top) at 1536x960 and 2560x1440' ($rdAll.Count -eq 32 -and $rdGapN -ge 16 -and $rdGapBad.Count -eq 0) "rows checked on $rdGapN cards; bad: $($rdGapBad -join '; ')"
 $rdShown = @(foreach ($k in 'sample', 'heavy', 'details', 'snoozed') { foreach ($th in 'dark', 'light') { @($rdSizes | Where-Object { $_ -match "^card-$th-$k`: .*pace rows ([2-9]|\d\d)" }).Count } })
-Check '--render: the laptop card (1536x960, 768 DIP tall) still shows the pace breakdown for sample, heavy, details and snoozed (the chart gives way first)' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
+Check 'TC-280 --render: the laptop card (1536x960, 768 DIP tall) still shows the pace breakdown for sample, heavy, details and snoozed (the chart gives way first)' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
 $rdTrim = @($rdAll | Where-Object { $_ -match 'TRIMMED' })
 Check '--render: no text on the card cut with an ellipsis at 1536x960 or 2560x1440' ($rdTrim.Count -eq 0) ($rdTrim -join '; ')
 # The big share-used number: WPF draws nothing above 48 px in Display text mode, so the 56 px hero must use Ideal;

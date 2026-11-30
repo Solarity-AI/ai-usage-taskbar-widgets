@@ -4,6 +4,10 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (Windows):** when the hover card is too tall (for example with alerts snoozed on a 1536 × 960 laptop), the pace breakdown now drops its footnote and last rows one at a time instead of disappearing whole.
+
+**Fixed (Windows):** a Codex reply with an out-of-range reset time no longer loses the whole reading; only that reset time is left out.
+
 **Fixed (Windows):** the widgets start again after the 80% card change (the first card layout got no work area, so the card was 0 wide and the widget stopped before its first log line), and an error during start-up is now written to `widget.log` as a `fatal:` line instead of leaving it empty.
 
 **Changed (Windows):** on the top strip the strip's host now places every widget's pill in 1 fixed order (shared `WidgetStrip.cs` version 2), so the Claude, Codex and Antigravity pills no longer hop left and right or overlap when another window or pill changes; dragging a pill there changes the order instead of saving a position. On the taskbar the pills place themselves as before.

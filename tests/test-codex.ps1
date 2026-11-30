@@ -94,6 +94,9 @@ $big = Join-Path $Root 'resp-big.json'
 [IO.File]::WriteAllText($big, ('{"plan_type":"pro","rate_limit":{"primary_window":{"used_percent":85,"limit_window_seconds":604800,"reset_at":R},"secondary_window":{"used_percent":5,"limit_window_seconds":1e30,"reset_at":R}}}').Replace('R', $rWeek), $utf8)
 $x = RunP $ch $cache @('-NoCli', '-TestResponseFile', "`"$big`"", '-Force')
 Check 'QA-18 #106: absurd window length is skipped, the rest is shown' ($x.code -eq 0 -and $x.json.weekly.used -eq 85) "$($x.code) $($x.json.error.code)"
+[IO.File]::WriteAllText($big, '{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":40,"limit_window_seconds":18000,"reset_after_seconds":1e18},"secondary_window":{"used_percent":10,"limit_window_seconds":604800,"reset_after_seconds":100}}}', $utf8)
+$x = RunP $ch $cache @('-NoCli', '-TestResponseFile', "`"$big`"", '-Force')
+Check 'TC-294: a huge reset_after_seconds drops only that reset time, the reading stays' ($x.code -eq 0 -and $x.json.status -eq 'ok' -and $x.json.weekly.used -eq 10 -and $x.json.session.used -eq 40 -and $null -eq $x.json.session.resets_at) "$($x.code) $($x.json.error.code)"
 $x = RunP '"C:\quoted\.codex"' (Join-Path $Root 'c19\usage-cache.json') @('-NoCli', '-Force')
 Check 'QA-19 #107: invalid CODEX_HOME -> folder not found, not internal' ($x.code -eq 3 -and $x.json.error.code -eq 'codex_home_missing') "$($x.code) $($x.json.error.code)"
 $ch6 = Join-Path $Root 'codex-home-null'; [void](New-Item -ItemType Directory -Path $ch6 -Force)
