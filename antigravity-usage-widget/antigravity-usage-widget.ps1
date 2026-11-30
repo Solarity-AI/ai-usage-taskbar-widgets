@@ -3420,9 +3420,24 @@ function Update-View {
 
 # ---------------------------------------------------------------- hover card
 
+function Hide-PaceOverflow {
+    # The card is too tall and the breakdown's (left) column sets its height: drop the breakdown's last lines, its
+    # footnote first, while that is still so, and the whole breakdown only when its first 2 rows alone don't fit.
+    # A line taller than usual (the "Alerts snoozed until" line, a wider font) then costs 1 row, not all of them.
+    param($Layout, [bool]$Chart)
+    $ui = $script:UI
+    while ($ui.PaceDetails.Visibility -eq 'Visible' -and (Get-CardNeededHeight $Layout) -gt $Layout.height + 0.5) {
+        if ($Chart -and $Layout.columns -eq 2 -and $ui.LeftCol.DesiredSize.Height -lt $ui.RightCol.DesiredSize.Height) { return }
+        $n = $ui.PaceLines.Children.Count
+        $rows = @($ui.PaceLines.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.FontSize -eq 15 }).Count
+        if ($n -le $rows -and $rows -le 2) { $ui.PaceDetails.Visibility = 'Collapsed'; return }
+        $ui.PaceLines.Children.RemoveAt($n - 1)
+    }
+}
+
 function Set-CardFit {
-    # Fits the content to the card's fixed height (80% of the monitor). Too tall: the pace breakdown (detail text)
-    # goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes, so the verdicts and every
+    # Fits the content to the card's fixed height (80% of the monitor). Too tall: the pace breakdown (detail text, its
+    # last lines first: Hide-PaceOverflow) goes first, then the chart gets shorter (to 90 DIP at least), then the chart goes, so the verdicts and every
     # limit row always show in full. In 2 columns the breakdown goes first only when its own (left) column is the
     # taller one: when the chart's column overflows, a shorter chart fits it and the breakdown stays. Too short: the
     # chart grows into the spare height (in 2 columns until its column matches the other one and then the card),
@@ -3433,7 +3448,7 @@ function Set-CardFit {
     $ui.Chart.Height = $lay.chart_height
     $chart = ($ui.ChartPanel.Visibility -eq 'Visible' -and $null -ne $script:ChartInput)
     if ($ui.PaceDetails.Visibility -eq 'Visible' -and (Get-CardNeededHeight $lay) -gt $lay.height -and
-        (-not $chart -or $lay.columns -eq 1 -or $ui.LeftCol.DesiredSize.Height -ge $ui.RightCol.DesiredSize.Height)) { $ui.PaceDetails.Visibility = 'Collapsed' }
+        (-not $chart -or $lay.columns -eq 1 -or $ui.LeftCol.DesiredSize.Height -ge $ui.RightCol.DesiredSize.Height)) { Hide-PaceOverflow $lay $chart }
     if (-not $chart) { [void](Get-CardNeededHeight $lay); return }
     $ci = $script:ChartInput
     $h = $lay.chart_height
@@ -3453,7 +3468,7 @@ function Set-CardFit {
         }
         if ($h -lt $lay.chart_min_height -or $ui.PaceDetails.Visibility -ne 'Visible') { break }
         if ((Get-CardNeededHeight $lay) -le $lay.height + 0.5) { break }
-        $ui.PaceDetails.Visibility = 'Collapsed'           # its column is still too tall: the breakdown goes after all
+        Hide-PaceOverflow $lay $chart                       # its column is still too tall: the breakdown's last lines go
     }
     if ($h -lt $lay.chart_min_height) { $ui.ChartPanel.Visibility = 'Collapsed' }
     elseif ($h -ne $lay.chart_height) {

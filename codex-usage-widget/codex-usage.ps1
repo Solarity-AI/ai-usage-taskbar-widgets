@@ -134,6 +134,14 @@ function Get-WindowKind {
     return 'other'
 }
 
+function Add-ResetSeconds {
+    # $Base plus $Seconds, or $null when the offset is bogus (over 1e9 s, ~31 years, either way): AddSeconds would
+    # throw ArgumentOutOfRange and one bad field would wipe the whole reading (#106's rule).
+    param($Base, $Seconds)
+    if ($null -eq $Base -or $null -eq $Seconds -or [Math]::Abs([double]$Seconds) -gt 1e9) { return $null }
+    return $Base.AddSeconds([double]$Seconds)
+}
+
 function New-Window {
     # Returns a normalized window or $null when used% or the duration is missing/invalid.
     param($Used, $WindowSeconds, $ResetsAt)
@@ -203,7 +211,7 @@ function Add-ScopedLimit {
         $reset = Get-Prop $w 'reset_at'
         if ($null -eq $reset) {
             $after = ConvertTo-Number (Get-Prop $w 'reset_after_seconds')
-            if ($null -ne $after) { $reset = $script:Now.AddSeconds($after) }
+            $reset = Add-ResetSeconds $script:Now $after
         }
         $win = New-Window (Get-Prop $w 'used_percent') $secs $reset
         if ($null -eq $win) { continue }
@@ -236,7 +244,7 @@ function ConvertFrom-LiveUsage {
         $reset = Get-Prop $w 'reset_at'
         if ($null -eq $reset) {
             $after = ConvertTo-Number (Get-Prop $w 'reset_after_seconds')
-            if ($null -ne $after) { $reset = $script:Now.AddSeconds($after) }
+            $reset = Add-ResetSeconds $script:Now $after
         }
         $win = New-Window (Get-Prop $w 'used_percent') (Get-Prop $w 'limit_window_seconds') $reset
         Add-AccountWindow $obs $win $slot
@@ -265,7 +273,7 @@ function ConvertFrom-RolloutRateLimits {
         $reset = Get-Prop $w 'resets_at'
         if ($null -eq $reset) {
             $inSec = ConvertTo-Number (Get-Prop $w 'resets_in_seconds')
-            if ($null -ne $inSec) { $reset = $EventTime.AddSeconds($inSec) }
+            $reset = Add-ResetSeconds $EventTime $inSec
         }
         Add-AccountWindow $obs (New-Window (Get-Prop $w 'used_percent') $secs $reset) $slot
     }
