@@ -863,5 +863,38 @@ Check '--probe: reading, exit code, time, diag: and warn: lines in the JSON, exi
 Check '--probe: a broken settings.json is reported, never renamed' ($null -ne $pb -and $pb.settings_error -match 'could not be read' -and -not (Test-Path (Join-Path $pbLad 'ClaudeUsageWidget\settings.json.corrupt'))) "$($pb.settings_error)"
 Check '--probe: a failed collector exits 5 and the report goes to stdout without a file' ($pbExit2 -eq 5 -and $pbStdout -match '"collector_exit":\s*3') "exit=$pbExit2"
 
+# ---- start-up smoke: the real widget starts as install.ps1 starts it, logs "started v" and stays running.
+# v1.9.0 + #184 died at once (Get-CardLayout called with 2 of its 4 sizes threw before the first log line); the
+# function tests and --render never run Start-Widget. Own app name (mutex, folder) so an installed widget can't
+# collide, the fake collector from --probe, a fake LOCALAPPDATA.
+$suDir = Join-Path $Root 'startup'; [void](New-Item -ItemType Directory -Path $suDir -Force)
+$suSrc = [IO.File]::ReadAllText($Widget) -replace "(?m)^(\`$script:AppName\s*=\s*)'[^']+'", "`$1'ClaudeUsageWidgetSmokeTest'"
+[IO.File]::WriteAllText((Join-Path $suDir 'claude-usage-widget.ps1'), $suSrc, (New-Object Text.UTF8Encoding($true)))
+[IO.File]::WriteAllText((Join-Path $suDir 'claude-usage.ps1'), $fakeCollector, (New-Object Text.UTF8Encoding($true)))
+$suLad = Join-Path $Root 'startup-lad'; [void](New-Item -ItemType Directory -Path $suLad -Force)
+$suLog = Join-Path $suLad 'ClaudeUsageWidgetSmokeTest\widget.log'
+$suProc = $null; $suStarted = $false; $suAlive = $false; $suLines = ''
+try {
+    $env:LOCALAPPDATA = $suLad; $env:PROBE_FAKE_EXIT = '0'
+    $suProc = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -WindowStyle Hidden -PassThru -WorkingDirectory $suDir -ArgumentList @(
+        '-NoProfile', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f (Join-Path $suDir 'claude-usage-widget.ps1')))
+    $env:LOCALAPPDATA = $saveLad; Remove-Item Env:\PROBE_FAKE_EXIT -ErrorAction SilentlyContinue
+    $suDeadline = [DateTime]::UtcNow.AddSeconds(45)
+    while ([DateTime]::UtcNow -lt $suDeadline -and -not $suProc.HasExited) {
+        Start-Sleep -Milliseconds 500
+        if ((Test-Path -LiteralPath $suLog) -and (Get-Content -LiteralPath $suLog -Raw) -match 'started v\d') { $suStarted = $true; break }
+    }
+    if ($suStarted) { Start-Sleep -Seconds 5 }
+    $suAlive = -not $suProc.HasExited
+} finally {
+    $env:LOCALAPPDATA = $saveLad; Remove-Item Env:\PROBE_FAKE_EXIT -ErrorAction SilentlyContinue
+    if ($null -ne $suProc -and -not $suProc.HasExited) {
+        foreach ($c in @(Get-CimInstance Win32_Process -Filter ('ParentProcessId={0}' -f $suProc.Id) -ErrorAction SilentlyContinue)) { Stop-Process -Id $c.ProcessId -Force -ErrorAction SilentlyContinue }
+        Stop-Process -Id $suProc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $suLog) { $suLines = (@(Get-Content -LiteralPath $suLog) | Select-Object -Last 4) -join ' | ' }
+}
+Check 'start-up: the widget logs "started v" within 45 s and is still running 5 s later (no fatal start error)' ($suStarted -and $suAlive -and $suLines -notmatch 'fatal:') "started=$suStarted alive=$suAlive exit=$(if ($suProc -and $suProc.HasExited) { $suProc.ExitCode }) log: $suLines"
+
 $results | Format-Table -AutoSize -Wrap | Out-String -Width 220
 "PASS={0} FAIL={1}" -f @($results | Where-Object Result -eq 'PASS').Count, @($results | Where-Object Result -eq 'FAIL').Count

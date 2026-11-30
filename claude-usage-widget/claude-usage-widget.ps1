@@ -4027,7 +4027,10 @@ function Start-Widget {
     $script:UI = @{}
     foreach ($n in @([regex]::Matches($script:CardXaml, 'x:Name="(\w+)"') | ForEach-Object { $_.Groups[1].Value })) { $script:UI[$n] = $card.FindName($n) }
     $script:UI.CardTitle.Text = $script:WindowTitle
-    Set-CardLayout (Get-CardLayout 1536 912) $card                    # resized for the pill's monitor on every show
+    # A 1536x960 laptop monitor less the taskbar and the strip until the first show; resized for the pill's monitor
+    # on every show. Get-CardLayout needs all 4 sizes: a missing work area is 0 and the card 0 wide (the chart then
+    # gets a negative width and the widget died on start).
+    Set-CardLayout (Get-CardLayout 1536 960 1536 872) $card
     # Moved to a monitor with another scale (or the scale changed): size the card again for that work area.
     $card.add_DpiChanged({ if ($script:CardVisible -and $null -ne $script:CardOwner) { $script:CardLayout = $null; Update-CardSize $script:CardOwner; Update-View } })
 
@@ -4094,4 +4097,9 @@ function Start-Widget {
 # Test modes set $script:TestExit; their output never mixes with the exit code.
 if ($script:TestMode -eq 'render') { Invoke-Render $script:TestArg | Out-Null; exit $script:TestExit }
 if ($script:TestMode -eq 'probe') { Invoke-Probe $script:TestArg | Out-Null; exit $script:TestExit }
-Start-Widget
+# A start-up error ends the process ($ErrorActionPreference Stop): log it, so widget.log says why instead of nothing.
+try { Start-Widget }
+catch {
+    Write-Log ('fatal: {0} ({1})' -f $_.Exception.Message, (($_.ScriptStackTrace -split "`n" | Select-Object -First 2) -join ' < '))
+    exit 1
+}
