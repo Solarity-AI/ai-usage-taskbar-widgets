@@ -4,6 +4,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 ## Unreleased
 
+**Fixed (Windows):** the widgets start again after the 80% card change (the first card layout got no work area, so the card was 0 wide and the widget stopped before its first log line), and an error during start-up is now written to `widget.log` as a `fatal:` line instead of leaving it empty.
+
 **Changed (Windows):** on the top strip the strip's host now places every widget's pill in 1 fixed order (shared `WidgetStrip.cs` version 2), so the Claude, Codex and Antigravity pills no longer hop left and right or overlap when another window or pill changes; dragging a pill there changes the order instead of saving a position. On the taskbar the pills place themselves as before.
 
 **Changed (Windows):** the hover card is exactly 80% of the screen wide and 80% tall (the full monitor, not the work area): 1229 × 768 DIP on a 1536 × 960 monitor, 2048 × 1152 on 2560 × 1440, whatever the content. The chart grows into the spare height, and in 2 columns the pace breakdown stays when only the chart's column is too tall (the chart shrinks instead). `--render` takes `--monitor <W>x<H>` (default 1536x960; the work area default is now 1536x872).
