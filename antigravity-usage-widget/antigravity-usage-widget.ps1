@@ -1843,7 +1843,7 @@ $script:CardXaml = @'
         </Grid.RowDefinitions>
         <StackPanel x:Name="LeftCol" Grid.Row="0" Grid.Column="0">
           <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-            <TextBlock x:Name="CardHero" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="56" FontWeight="SemiBold" Text="..." VerticalAlignment="Bottom"/>
+            <TextBlock x:Name="CardHero" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="56" FontWeight="SemiBold" Text="..." VerticalAlignment="Bottom" TextOptions.TextFormattingMode="Ideal"/>
             <TextBlock x:Name="CardHeroLabel" Text="used this week" FontSize="17" Margin="10,0,0,11" VerticalAlignment="Bottom"/>
           </StackPanel>
           <StackPanel x:Name="HeroLines"/>

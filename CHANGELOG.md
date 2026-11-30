@@ -8,6 +8,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 **Changed (Windows):** the pace breakdown has a blank line between every line, so each reads on its own.
 
+**Fixed (Windows):** the big share-used number on the hover card (56 px) was blank in `--render` PNGs: WPF draws no text above 48 px in Display text mode there, so the number now uses Ideal text mode.
+
 **Added (Windows):** `--render` lists in `card-sizes.txt` the pace breakdown's row count and row gap, and any text cut with an ellipsis.
 
 ## 1.9.0 (2026-11-28)
