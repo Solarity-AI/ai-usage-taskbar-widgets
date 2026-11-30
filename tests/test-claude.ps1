@@ -792,6 +792,12 @@ Add-Type -AssemblyName System.Drawing
 $rdHeroBmp = [Drawing.Bitmap]::FromFile((Join-Path $rdOut 'card-dark-sample-100.png')); $rdHeroInk = 0
 try { for ($y = 40; $y -lt 170; $y++) { for ($x = 20; $x -lt 400; $x++) { $c = $rdHeroBmp.GetPixel($x, $y); if ([Math]::Abs($c.R - 0x34) -lt 25 -and [Math]::Abs($c.G - 0xD3) -lt 25 -and [Math]::Abs($c.B - 0x99) -lt 25) { $rdHeroInk++ } } } } finally { $rdHeroBmp.Dispose() }
 Check '--render: the big share-used number is drawn on the card (hero colour in its top band)' ($rdHeroInk -ge 300) "hero pixels=$rdHeroInk"
+# No pink, magenta or rose anywhere (the owner's rule): every colour in the widget and the GNOME palette has a hue
+# outside 285-355 degrees, or is nearly grey (saturation 0.2 or less). #FF8FA3, #BE123C and #F43F5E count as pink.
+$pinkOf = { param($h) $c = [Drawing.ColorTranslator]::FromHtml('#' + $h.Substring($h.Length - 6)); $c.GetSaturation() -gt 0.2 -and $c.GetHue() -ge 285 -and $c.GetHue() -lt 355 }
+$pinkSrc = $src1 + (Get-Content (Join-Path (Split-Path -Parent $Dir) 'linux\gnome-extension\aiusage@solarity-ai\model.js') -Raw)
+$pinkHits = @([regex]::Matches($pinkSrc, "#(?:[0-9A-Fa-f]{2})?[0-9A-Fa-f]{6}(?![0-9A-Fa-f])") | ForEach-Object { $_.Value } | Sort-Object -Unique | Where-Object { & $pinkOf $_ })
+Check 'no pink, magenta or rose colour in the widget or the GNOME palette (the samples #FF8FA3 and #BE123C are caught)' ($pinkHits.Count -eq 0 -and (& $pinkOf '#FF8FA3') -and (& $pinkOf '#BE123C')) ($pinkHits -join ', ')
 Check '--render: nothing written to the widget folder in LOCALAPPDATA' (@(Get-ChildItem -Path $rdLad -Force).Count -eq 0) ''
 
 # ---- --probe: 1 collector run with its diagnostics, as JSON

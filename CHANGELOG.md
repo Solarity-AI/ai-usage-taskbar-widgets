@@ -10,6 +10,8 @@ Each release is listed here, newest first. The version is `$script:Version` in `
 
 **Fixed (Windows):** the big share-used number on the hover card (56 px) was blank in `--render` PNGs: WPF draws no text above 48 px in Display text mode there, so the number now uses Ideal text mode.
 
+**Fixed:** no pink or rose colours: the dark "failed / limit reached" red is #F87171 (was the pink #FF8FA3), the red pace box tints are true red, and the GNOME palette drops #BE123C and #F43F5E for #B91C1C and #EF4444.
+
 **Added (Windows):** `--render` lists in `card-sizes.txt` the pace breakdown's row count and row gap, and any text cut with an ellipsis.
 
 ## 1.9.0 (2026-11-28)

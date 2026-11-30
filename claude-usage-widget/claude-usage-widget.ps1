@@ -130,13 +130,13 @@ $script:Themes = @{
                green  = '#FF34D399'; greenLo  = '#FF3CCD9C'; greenHi  = '#FF28CFE4'; greenRing  = '#FF31D0CC'
                amber  = '#FFFBBF24'; amberLo  = '#FFF8D77A'; amberHi  = '#FFE9AE25'; amberRing  = '#FFF0C443'
                orange = '#FFFB923C'; orangeLo = '#FFFEBA73'; orangeHi = '#FFF97419'; orangeRing = '#FFF99145'
-               red    = '#FFFF8FA3'; redLo    = '#FFF87171'; redHi    = '#FFDC2626'; redRing    = '#FFEE6567'
-               greenChip = '#FF34D399'; amberChip = '#FFFBBF24'; orangeChip = '#FFFB923C'; redChip = '#FFFF8FA3'; grayChip = '#FFA5ABC3'
+               red    = '#FFF87171'; redLo    = '#FFF87171'; redHi    = '#FFDC2626'; redRing    = '#FFEE6567'
+               greenChip = '#FF34D399'; amberChip = '#FFFBBF24'; orangeChip = '#FFFB923C'; redChip = '#FFF87171'; grayChip = '#FFA5ABC3'
                gray   = '#FFA4AAB2'; grayLo   = '#FF8B949E'; grayHi   = '#FF6E7781'; grayRing   = '#FF8B949E'
                pace = @{
                    green = @{ bg = '#FF1E3B43'; edge = '#FF2F4F59'; label = '#FFA0B0BC'; status = '#FF6FD7CB'; track = '#FF4B6069'; marker = '#FFEEFBFF'; text = '#FFEEF8FF' }
                    amber = @{ bg = '#FF3A3324'; edge = '#FF574A2E'; label = '#FFBDB4A2'; status = '#FFF2CF85'; track = '#FF63593F'; marker = '#FFFFF6E0'; text = '#FFFAF5EA' }
-                   red   = @{ bg = '#FF3F252B'; edge = '#FF542F37'; label = '#FFB3ABB7'; status = '#FFEAABAA'; track = '#FF624F53'; marker = '#FFFFE4E7'; text = '#FFF7F1F5' }
+                   red   = @{ bg = '#FF3F2626'; edge = '#FF552F2F'; label = '#FFB3ABB7'; status = '#FFEAABAA'; track = '#FF624F53'; marker = '#FFFFE5E5'; text = '#FFF7F2F2' }
                    gray  = @{ bg = '#FF262A33'; edge = '#FF393E48'; label = '#FFA0A6B0'; status = '#FFC9CED6'; track = '#FF4A4F59'; marker = '#FFF3F5F8'; text = '#FFEEF1F5' }
                } }
     light = @{ cardBg = '#FFFFFFFF'; cardBgBottom = '#FFEEF1F8'; border = '#FFDADDE3'; fg = '#FF111827'; dim = '#FF5B6478'; line = '#FFE1E5EC'; boxBg = '#FFF3F5F9'
@@ -152,7 +152,7 @@ $script:Themes = @{
                pace = @{
                    green = @{ bg = '#FFE7F6F5'; edge = '#FFBFE5E1'; label = '#FF4F6670'; status = '#FF0B8A7D'; track = '#FFCBE3E2'; marker = '#FF1B1F27'; text = '#FF1B2A30' }
                    amber = @{ bg = '#FFFCF4E3'; edge = '#FFEBD8AE'; label = '#FF776A4C'; status = '#FF94680A'; track = '#FFEADFC4'; marker = '#FF1B1F27'; text = '#FF2B2618' }
-                   red   = @{ bg = '#FFFCECED'; edge = '#FFF2C6C9'; label = '#FF7A5A5E'; status = '#FFC42F36'; track = '#FFEFD3D5'; marker = '#FF1B1F27'; text = '#FF2D1C1F' }
+                   red   = @{ bg = '#FFFCECED'; edge = '#FFF2C6C9'; label = '#FF7A5A5E'; status = '#FFC42F36'; track = '#FFEFD3D5'; marker = '#FF1B1F27'; text = '#FF2D1C1C' }
                    gray  = @{ bg = '#FFF1F3F6'; edge = '#FFDDE1E7'; label = '#FF5E6570'; status = '#FF3C434D'; track = '#FFDADFE5'; marker = '#FF1B1F27'; text = '#FF1B1F27' }
                } }
 }
@@ -3504,7 +3504,7 @@ function Invoke-Render {
             $script:ThemeCache = @{ name = $null }
             $bar = Get-Brush $(if ($theme -eq 'dark') { '#FF1C1C1C' } else { '#FFEEEEEE' })
             $c1 = [Windows.Media.ColorConverter]::ConvertFromString($(if ($theme -eq 'dark') { '#FF0B1026' } else { '#FFDCE6F5' }))
-            $c2 = [Windows.Media.ColorConverter]::ConvertFromString($(if ($theme -eq 'dark') { '#FF2B1640' } else { '#FFF5E6F0' }))
+            $c2 = [Windows.Media.ColorConverter]::ConvertFromString($(if ($theme -eq 'dark') { '#FF1B2333' } else { '#FFEEF2F7' }))
             $wallBrush = New-Object Windows.Media.LinearGradientBrush($c1, $c2, 60.0)
             foreach ($j in $jobs) {
                 $script:Settings = ConvertTo-Settings $null $script:DefaultPollSeconds

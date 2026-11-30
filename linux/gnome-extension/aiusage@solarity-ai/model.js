@@ -17,18 +17,18 @@ export const TOOLS = [
 export const PALETTES = {
     dark: {
         bg1: '#2A2A40', bg2: '#18182A', text: '#F8FAFC', sub: '#A5ABC3',
-        track: [1, 1, 1, 0.14], sep: [1, 1, 1, 0.12], warn: '#FCD34D', crit: '#FF8FA3',
+        track: [1, 1, 1, 0.14], sep: [1, 1, 1, 0.12], warn: '#FCD34D', crit: '#F87171',
         card1: '#26263B', card2: '#15151F', edge: [0, 0, 0, 0.27], borderAlpha: 0.69, dark: true,
     },
     light: {
         bg1: '#FFFFFF', bg2: '#EEF1F8', text: '#111827', sub: '#5B6478',
-        track: [0.07, 0.09, 0.15, 0.18], sep: [0.07, 0.09, 0.15, 0.12], warn: '#92400E', crit: '#BE123C',
+        track: [0.07, 0.09, 0.15, 0.18], sep: [0.07, 0.09, 0.15, 0.12], warn: '#92400E', crit: '#B91C1C',
         card1: '#FFFFFF', card2: '#F3F5FB', edge: [0.06, 0.09, 0.16, 0.13], borderAlpha: 0.92, dark: false,
     },
 };
 
 // Bar colours by share left, as the macOS app's colorFor(left:): red at 10% left or less, amber at 25% or less.
-export const LEVEL_COLORS = {green: ['#34D399', '#22C55E'], amber: ['#FBBF24', '#F59E0B'], red: ['#F59E0B', '#F43F5E'], gray: ['#94A3B8', '#64748B']};
+export const LEVEL_COLORS = {green: ['#34D399', '#22C55E'], amber: ['#FBBF24', '#F59E0B'], red: ['#F59E0B', '#EF4444'], gray: ['#94A3B8', '#64748B']};
 
 // ---------------------------------------------------------------- colours
 

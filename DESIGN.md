@@ -43,7 +43,7 @@ scripts are generated from it by `tools/sync.ps1`.
 | OK (plenty left, on pace) | #34D399 | #047857 (chip text) |
 | Warning (cutting close) | #FBBF24 | #92400E |
 | Low | #FB923C | #9A3412 |
-| Failed, limit reached | #FF8FA3 | #B91C1C |
+| Failed, limit reached | #F87171 | #B91C1C |
 
 | Widget | Accent | Used for |
 | --- | --- | --- |
