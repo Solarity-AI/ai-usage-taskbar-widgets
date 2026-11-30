@@ -786,6 +786,12 @@ $rdShown = @(foreach ($k in 'sample', 'heavy', 'details', 'snoozed') { foreach (
 Check '--render: the laptop card (1536x912) still shows the pace breakdown for sample, heavy, details and snoozed' (@($rdShown | Where-Object { $_ -ne 1 }).Count -eq 0) ($rdSizes -join '; ')
 $rdTrim = @($rdAll | Where-Object { $_ -match 'TRIMMED' })
 Check '--render: no text on the card cut with an ellipsis at 1536x912 or 2560x1392' ($rdTrim.Count -eq 0) ($rdTrim -join '; ')
+# The big share-used number: WPF draws nothing above 48 px in Display text mode, so the 56 px hero must use Ideal;
+# count its colour (the sample's green, 42% used) in the card's top band, above the progress bars.
+Add-Type -AssemblyName System.Drawing
+$rdHeroBmp = [Drawing.Bitmap]::FromFile((Join-Path $rdOut 'card-dark-sample-100.png')); $rdHeroInk = 0
+try { for ($y = 40; $y -lt 170; $y++) { for ($x = 20; $x -lt 400; $x++) { $c = $rdHeroBmp.GetPixel($x, $y); if ([Math]::Abs($c.R - 0x34) -lt 25 -and [Math]::Abs($c.G - 0xD3) -lt 25 -and [Math]::Abs($c.B - 0x99) -lt 25) { $rdHeroInk++ } } } } finally { $rdHeroBmp.Dispose() }
+Check '--render: the big share-used number is drawn on the card (hero colour in its top band)' ($rdHeroInk -ge 300) "hero pixels=$rdHeroInk"
 Check '--render: nothing written to the widget folder in LOCALAPPDATA' (@(Get-ChildItem -Path $rdLad -Force).Count -eq 0) ''
 
 # ---- --probe: 1 collector run with its diagnostics, as JSON
