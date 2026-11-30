@@ -15,20 +15,24 @@ taskbar, a card that opens on hover. Each widget keeps the family palette and ad
 
 ## Layout (Windows hover card)
 
-- **Size:** 80% of the screen: exactly round(0.8 × the width of the work area of the monitor the pill is on), with no
-  minimum, never wider than the work area minus 16 DIP each side (80% never reaches it); height grows with content up
-  to 90% of the work area. Sized again on every show and when the card moves to a monitor with another scale
-  (`Get-CardLayout`). The card is wider than the space beside the pill, so its left edge is kept inside the work area.
+- **Size:** exactly 80% × 80% of the screen: the card body is round(0.8 × the width) by round(0.8 × the height) of
+  the full monitor the pill is on (rcMonitor, physical pixels, half away from zero), with no minimum, never larger
+  than the work area minus 16 DIP each side (80% never reaches it). The size is fixed: it does not shrink for short
+  content or grow past it (1229 × 768 DIP on a 1536 × 960 monitor, 2048 × 1152 on 2560 × 1440). Sized again on every
+  show and when the card moves to a monitor with another scale (`Get-CardLayout`). Its left and top edges are kept
+  inside the work area.
 - **Columns:** from 760 DIP wide, 2 columns 28 DIP apart: left the share used, status, the 2 pace boxes (side by side
   when the column is at least 760 DIP wide, so each box fits its label and status uncut; else one above the other) and
   the pace breakdown; right the limit rows and the burn-up chart. Narrower: 1 column, the pace breakdown only with
   *Show details*.
 - **Pace breakdown:** a blank line (20 DIP, one line of its 15 DIP text) between every line, so each reads on its own.
 - **Limit rows:** every limit is a row, never cut; 2 rows to a line when a column is at least 640 DIP wide.
-- **No ellipsis:** at 1536 × 912 and 2560 × 1392 no text on the card is cut with "…" (`--render` lists any in
+- **No ellipsis:** at 1536 × 960 and 2560 × 1440 no text on the card is cut with "…" (`--render` lists any in
   `card-sizes.txt`).
-- **Fit:** when the content is taller than 90% of the work area, the pace breakdown goes first, then the chart shrinks
-  (never below 90 DIP), then the chart goes; the verdict (share used, pace) always stays.
+- **Fit:** spare height goes to the chart, which grows until its column matches the other one and then fills the
+  card; what is still left sits at the bottom. When the content is too tall, the pace breakdown goes first (in 2
+  columns only when its own column is the taller one), then the chart shrinks (never below 90 DIP), then the chart
+  goes; the verdict (share used, pace) always stays.
 - Each section leads with its verdict (share used, *On pace*, the limit's share used), details after.
 
 ## Tokens
