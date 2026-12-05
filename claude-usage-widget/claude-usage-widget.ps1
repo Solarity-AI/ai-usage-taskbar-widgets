@@ -1197,6 +1197,14 @@ namespace UsageWidget {
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+        // A pinned card closes on a left click anywhere but the pills and the card (as the Machines widget's does); a
+        // click on a menu item lands outside them too, so none counts while the menu is busy (open or just closed).
+        public static bool ClickClosesCard(int x, int y, RECT[] inside, bool menuBusy) {
+            if (menuBusy) return false;
+            if (inside != null) foreach (RECT r in inside) if (r.Right > r.Left && x >= r.Left && x < r.Right && y >= r.Top && y < r.Bottom) return false;
+            return true;
+        }
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(POINT p, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref RECT r, uint flags);
         [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr hMon, ref MONITORINFO mi);
@@ -2612,6 +2620,7 @@ function New-Pill {
             else {
                 # Click: pin the card and fetch a fresh reading (at most every 20 s, so clicks never hammer the service).
                 $script:CardPinned = $true
+                $script:OutsideWasDown = $true; $script:OutsideTimer.Start()   # a click outside the widgets closes it
                 if ($null -eq $script:Proc -and ([DateTime]::UtcNow - $script:LastClickRefresh).TotalSeconds -ge 20) {
                     # During a rate-limit or server-error backoff a click must not force another request (each 429 doubles the wait).
                     $script:LastClickRefresh = [DateTime]::UtcNow; $script:ManualRefresh = $true; Start-Refresh (-not (Test-InBackoff $script:Data))
@@ -3580,6 +3589,24 @@ function Set-CardPosition {
     Move-WindowPx $script:CardHwnd $x $y
 }
 
+function Test-OutsideClick {
+    if (-not $script:CardPinned -or -not $script:CardVisible) { $script:OutsideTimer.Stop(); return }
+    # Bit 15: held now; bit 0: pressed since the last check (catches a click shorter than the 50 ms tick).
+    $st = [int][UsageWidget.Native]::GetAsyncKeyState(1)
+    $held = ($st -band 0x8000) -ne 0
+    if (($held -or ($st -band 1) -ne 0) -and -not $script:OutsideWasDown) {
+        $inside = @($script:Pills | Where-Object { -not $_.Hidden -and $null -ne $_.Hwnd } | ForEach-Object { Get-WinRect $_.Hwnd })
+        if ($null -ne $script:CardHwnd) { $inside += Get-WinRect $script:CardHwnd }
+        $busy = $script:Menu.IsOpen -or (([DateTime]::UtcNow - $script:MenuClosedAt).TotalMilliseconds -lt 400)
+        $pt = New-Object UsageWidget.POINT
+        [void][UsageWidget.Native]::GetCursorPos([ref]$pt)
+        if ([UsageWidget.Native]::ClickClosesCard($pt.X, $pt.Y, [UsageWidget.RECT[]]$inside, $busy)) {
+            $script:CardPinned = $false; $script:OutsideTimer.Stop(); Hide-Card
+        }
+    }
+    $script:OutsideWasDown = $held
+}
+
 function Hide-Card {
     if (-not $script:CardVisible) { return }
     $script:CardVisible = $false
@@ -3651,6 +3678,7 @@ function Initialize-Menu {
     Set-MenuTheme
     $m = $script:MenuItems
     $script:Menu.add_Opened({ Update-MenuChecks; Hide-Card })
+    $script:Menu.add_Closed({ $script:MenuClosedAt = [DateTime]::UtcNow })
     $m.MenuRefresh.add_Click({ $script:ManualRefresh = $true; Start-Refresh $true; Update-View })
     $m.MenuOpen.add_Click({ try { Start-Process $script:UsageUrl } catch { Write-Log 'could not open usage page' } })
     $m.MenuSignIn.add_Click({ Start-SignIn })
@@ -4089,6 +4117,12 @@ function Start-Widget {
         $over = @($script:Pills | Where-Object { $_.Win.IsMouseOver }).Count -gt 0
         if (-not $script:CardPinned -and -not $over) { Hide-Card }
     })
+    # While the card is pinned: every 50 ms, a new left click outside the pills and the card closes it.
+    $script:MenuClosedAt = [DateTime]::MinValue
+    $script:OutsideWasDown = $false
+    $script:OutsideTimer = New-Object Windows.Threading.DispatcherTimer
+    $script:OutsideTimer.Interval = [TimeSpan]::FromMilliseconds(50)
+    $script:OutsideTimer.add_Tick({ try { Test-OutsideClick } catch { $script:OutsideTimer.Stop(); Write-Log "outside click error: $($_.Exception.Message)" } })
 
     # Timers: collector cadence, collector completion check, placement follow, countdown re-render.
     $script:PollTimer = New-Object Windows.Threading.DispatcherTimer
