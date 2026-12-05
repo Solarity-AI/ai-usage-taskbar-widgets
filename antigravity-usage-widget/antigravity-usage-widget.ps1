@@ -1274,7 +1274,9 @@ namespace UsageWidget {
             "MultitaskingViewFrame", "XamlExplorerHostIslandWindow", "TaskListThumbnailWnd", "ForegroundStaging",
             "Windows.UI.Input.InputSite.WindowClass", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland" };
         static readonly string[] ShellProcesses = { "explorer", "StartMenuExperienceHost", "SearchHost", "SearchApp",
-            "ShellExperienceHost", "ShellHost", "TextInputHost" };
+            "ShellExperienceHost", "ShellHost", "TextInputHost",
+            // Screenshot overlays (Win+Shift+S, Print Screen) cover the monitor while you pick an area: not a full-screen app.
+            "SnippingTool", "ScreenClippingHost", "ScreenSketch" };
 
         public static bool IsShellSurface(string cls, string process) {
             if (Array.IndexOf(ShellClasses, cls) >= 0) return true;
