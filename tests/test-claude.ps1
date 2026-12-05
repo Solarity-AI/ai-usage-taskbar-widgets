@@ -253,12 +253,13 @@ Check 'Strip is 40px @100%' ($sw.Bottom -eq 40) $sw.Bottom
 Check 'Strip widget finds no strip window it did not create' ([SolarityWidgets.Strip]::Hosting -eq $false) ''
 # Strip version 2: the strip's host places every pill (pure helpers only: nothing here touches a live strip or HKCU)
 $sv = New-Object SolarityWidgets.Strip+RECT; $sv.Left = 0; $sv.Top = 0; $sv.Right = 3840; $sv.Bottom = 90
-Check 'strip v2: version 2, gap 6 DIP (14 px on a 90 px strip at 225%, 6 px at 100%)' ([SolarityWidgets.Strip]::Version -eq 2 -and [SolarityWidgets.Strip]::Gap(90) -eq 14 -and [SolarityWidgets.Strip]::Gap(40) -eq 6) ''
+Check 'strip v3: version 3, gap 6 DIP (14 px on a 90 px strip at 225%, 6 px at 100%)' ([SolarityWidgets.Strip]::Version -eq 3 -and [SolarityWidgets.Strip]::Gap(90) -eq 14 -and [SolarityWidgets.Strip]::Gap(40) -eq 6) ''
 $svAt = [SolarityWidgets.Strip]::Pack($sv, [int[]]@(200, 300, 100), [int[]]@(72, 72, 60))
 Check 'strip v2: pills packed right to left from the strip''s right edge, 1 gap apart, centred vertically' (('{0},{1}|{2},{3}|{4},{5}' -f $svAt[0][0], $svAt[0][1], $svAt[1][0], $svAt[1][1], $svAt[2][0], $svAt[2][1]) -eq '3626,9|3312,9|3198,15') ''
 $svDef = [SolarityWidgets.Strip]::ParseOrder($null); $svOwn = [SolarityWidgets.Strip]::ParseOrder(' CODEX, claude ,,codex,antigravity ')
 Check 'strip v2: claude, codex, antigravity sit in that order right to left by default; a saved Order is trimmed, lower case, each id once' ([SolarityWidgets.Strip]::Rank('claude', $svDef) -lt [SolarityWidgets.Strip]::Rank('codex', $svDef) -and [SolarityWidgets.Strip]::Rank('codex', $svDef) -lt [SolarityWidgets.Strip]::Rank('antigravity', $svDef) -and [SolarityWidgets.Strip]::Rank('antigravity', $svDef) -lt $svDef.Length -and ($svOwn -join ',') -eq 'codex,claude,antigravity') ($svDef -join ',')
 Check 'strip v2: a handle with no strip host is never managed' (-not [SolarityWidgets.Strip]::Managed([IntPtr]::Zero)) ''
+Check 'strip v3: a screenshot overlay (Snipping Tool) never hides the strip, a full-screen app does' ([SolarityWidgets.Strip]::IsScreenshotProcess('SnippingTool') -and [SolarityWidgets.Strip]::IsScreenshotProcess('ScreenClippingHost') -and -not [SolarityWidgets.Strip]::IsScreenshotProcess('vlc')) ''
 $now = [DateTime]::SpecifyKind([DateTime]'2026-11-12T12:00:00', 'Utc')
 $pw = [pscustomobject]@{ used = 61; window_seconds = 604800; resets_at = '2026-11-15T12:00:00Z' }
 Check 'Get-Left / Get-ResetText on Claude shape' ((Get-Left $pw) -eq 39 -and (Get-ResetText $pw.resets_at $now) -eq '3d 0h') ''

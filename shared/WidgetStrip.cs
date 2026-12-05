@@ -39,7 +39,7 @@ namespace SolarityWidgets
 {
     public static class Strip
     {
-        public const int Version = 2;
+        public const int Version = 3;   // 3: a screenshot overlay no longer hides the strip
         public const string ClassName = "SolarityWidgetStrip";
         public const int HeightDip = 40;
         const string MutexName = "Local\\SolarityWidgetStrip.Host";
@@ -435,7 +435,9 @@ namespace SolarityWidgets
                     if (code == ABN_POSCHANGED) { lastSet = new RECT(); Place(); Layout(); }
                     else if (code == ABN_FULLSCREENAPP)
                     {
-                        fullscreen = l != IntPtr.Zero;   // a full-screen app: get out of its way
+                        // A full-screen app: get out of its way. The shell says the same of a screenshot overlay
+                        // (Win+Shift+S, Print Screen), which must not hide the strip and every pill on it.
+                        fullscreen = l != IntPtr.Zero && !ScreenshotInFront();
                         ShowWindow(h, fullscreen ? SW_HIDE : SW_SHOWNOACTIVATE);
                     }
                     return IntPtr.Zero;
@@ -445,7 +447,12 @@ namespace SolarityWidgets
                 switch (msg)
                 {
                     case WM_TIMER:
-                        if (w.ToInt64() == TimerId) { Layout(); return IntPtr.Zero; }
+                        if (w.ToInt64() == TimerId)
+                        {
+                            // The overlay can take the foreground just after the shell's note: show the strip again.
+                            if (fullscreen && ScreenshotInFront()) { fullscreen = false; ShowWindow(h, SW_SHOWNOACTIVATE); }
+                            Layout(); return IntPtr.Zero;
+                        }
                         break;
                     case WM_DISPLAYCHANGE: case WM_DPICHANGED:
                         lastSet = new RECT(); Place(); InvalidateRect(h, IntPtr.Zero, true); Layout(); break;
@@ -464,6 +471,27 @@ namespace SolarityWidgets
             }
             catch { }
             return DefWindowProcW(h, msg, w, l);
+        }
+
+        // The processes of the screenshot overlays that cover the monitor while the user picks an area.
+        static readonly string[] ScreenshotProcesses = { "SnippingTool", "ScreenClippingHost", "ScreenSketch" };
+
+        public static bool IsScreenshotProcess(string name)
+        {
+            foreach (string p in ScreenshotProcesses) if (string.Equals(p, name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        static bool ScreenshotInFront()
+        {
+            try
+            {
+                IntPtr fg = GetForegroundWindow();
+                if (fg == IntPtr.Zero) return false;
+                uint pid; GetWindowThreadProcessId(fg, out pid);
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById((int)pid)) return IsScreenshotProcess(p.ProcessName);
+            }
+            catch { return false; }
         }
 
         static bool Dark()
@@ -524,6 +552,8 @@ namespace SolarityWidgets
         [DllImport("user32.dll")] static extern IntPtr SetTimer(IntPtr h, IntPtr id, uint ms, IntPtr fn);
         [DllImport("user32.dll")] static extern bool KillTimer(IntPtr h, IntPtr id);
         [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern ushort GlobalAddAtomW(string s);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GlobalGetAtomNameW(ushort atom, StringBuilder buf, int size);
         [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int type, out uint dx, out uint dy);
