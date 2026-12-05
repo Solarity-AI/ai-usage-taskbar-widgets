@@ -723,6 +723,9 @@ $otherR = New-Object UsageWidget.RECT; $otherR.Left = 1536; $otherR.Top = 816; $
 Check 'taskbar click: a taskbar raised over a pill is detected' ([UsageWidget.Native]::TaskbarCovers([string[]]@('#32768', 'Shell_TrayWnd'), [UsageWidget.RECT[]]@($menuR, $barR), $pillR)) ''
 Check 'taskbar click: menus over a pill and other monitors'' taskbars are left alone' (-not [UsageWidget.Native]::TaskbarCovers([string[]]@('#32768', 'Shell_SecondaryTrayWnd'), [UsageWidget.RECT[]]@($menuR, $otherR), $pillR)) ''
 Check 'full screen: a game, video or the lock screen still hides them' (-not [UsageWidget.Native]::IsShellSurface('UnityWndClass', 'game') -and -not [UsageWidget.Native]::IsShellSurface('Chrome_WidgetWin_1', 'chrome') -and -not [UsageWidget.Native]::IsShellSurface('Windows.UI.Core.CoreWindow', 'LockApp')) ''
+$inR = New-Object UsageWidget.RECT; $inR.Left = 1100; $inR.Top = 400; $inR.Right = 1400; $inR.Bottom = 857
+Check 'pinned card: a click outside the pills and the card closes it' ([UsageWidget.Native]::ClickClosesCard(200, 300, [UsageWidget.RECT[]]@($pillR, $inR), $false)) ''
+Check 'pinned card: a click on a pill or the card keeps it; while the menu is open or just closed none counts' (-not [UsageWidget.Native]::ClickClosesCard(1200, 840, [UsageWidget.RECT[]]@($pillR, $inR), $false) -and -not [UsageWidget.Native]::ClickClosesCard(1200, 500, [UsageWidget.RECT[]]@($pillR, $inR), $false) -and -not [UsageWidget.Native]::ClickClosesCard(200, 300, [UsageWidget.RECT[]]@($pillR, $inR), $true)) ''
 # Strip version 2 placement: managed (main pill on a version 2 strip) -> Strip.Keep, never its own slot code;
 # otherwise the old placement. Get-KeptPosition and Get-TargetPosition are stubs here (no live strip is touched).
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'Get-PillSpot', 'Test-PillManaged' }, $true)) { . ([scriptblock]::Create($f.Extent.Text)) }
